@@ -680,7 +680,7 @@ elif page == "Sistem Paneli":
     # ── Test Suite Metrics ───────────────────────────────────────
     st.subheader("Dogruluk Metrikleri (Test Paketi)")
     st.markdown(
-        "Asagidaki metrikler, **17 elle hazirlanmis test cumlesine** "
+        "Asagidaki metrikler, **100 elle hazirlanmis test cumlesine** "
         "karsi hesaplanmistir. Her test cumlesinin beklenen kategorisi "
         "onceden belirlenmistir; sistemin tahminleri bu beklentilerle karsilastirilir."
     )
