@@ -963,19 +963,45 @@ elif page == "Bilgi Tabani":
         )
 
         neg_window = kb["concepts"]["negation_window"]
+        st.markdown(
+            f"Sistem bir olumsuzluk sozcugu buldugunda, o sozcukten **sonraki "
+            f"{neg_window} kelimeyi** \"tehlikeli bolge\" olarak isaretler. "
+            f"Bu bolgeye dusen sorun terimleri iptal edilir."
+        )
+
         col_neg1, col_neg2 = st.columns(2)
         with col_neg1:
             st.error(
                 '**Iptal edilir:**  \n'
-                f'*"The room was **not** dirty"*  \n'
-                f'→ "dirty" olumsuzluk penceresi ({neg_window} kelime) icinde, **iptal**'
+                '*"The room was **not** dirty"*  \n\n'
+                '```\n'
+                '"The  room  was  not  dirty"\n'
+                '  0     1     2    3     4\n'
+                '```\n'
+                '"not" → pozisyon 3  \n'
+                f'Tehlikeli bolge: pozisyon 4, 5, 6  \n'
+                '"dirty" → pozisyon 4 → bolgenin **ICINDE** → **IPTAL**'
             )
         with col_neg2:
             st.success(
                 '**Iptal edilmez:**  \n'
-                '*"I was **not** happy but the room was dirty"*  \n'
-                f'→ "dirty", "not" sozcugunun {neg_window} kelime otesinde, **gecerli**'
+                '*"I was **not** happy but the room was dirty"*  \n\n'
+                '```\n'
+                '"I  was  not  happy  but  the  room  was  dirty"\n'
+                ' 0   1    2     3     4    5    6     7     8\n'
+                '```\n'
+                '"not" → pozisyon 2  \n'
+                f'Tehlikeli bolge: pozisyon 3, 4, 5  \n'
+                '"dirty" → pozisyon 8 → bolgenin **DISINDA** → **GECERLI**'
             )
+
+        st.markdown(
+            f"**Neden {neg_window} kelime?** Ingilizce'de tipik olumsuzlama kaliplari "
+            f"genelde 1-3 kelime icinde tamamlanir: "
+            f'*"not dirty"* (1), *"not very clean"* (2), *"not at all dirty"* (3). '
+            f"Daha uzak mesafedeki sorun terimleri genellikle farkli bir baglamda "
+            f"kullanilir ve gercek sikayeti ifade eder."
+        )
 
         st.divider()
         st.markdown("### Adim 4: Kural Degerlendirme (IF-THEN Rules)")
@@ -996,8 +1022,8 @@ elif page == "Bilgi Tabani":
             "2. Metinde, kuralin **sorun kumelerinden en az birinde** tanimlanan "
             "bir terim bulunmali\n"
             "3. Bu terimlerin **ikisi de** olumsuzluk tarafindan iptal edilmemis olmali\n\n"
-            "Her iki kosul saglandiginda kural **atesler** (fires) ve ilgili "
-            "kategori aktif olur. **Birden fazla kural** ayni anda atesleyebilir "
+            "Her iki kosul saglandiginda kural **calisiyor** ve ilgili "
+            "kategori aktif oluyor. **Birden fazla kural** ayni anda calisabilir "
             "→ **coklu etiketli** siniflandirma."
         )
 
@@ -1013,6 +1039,13 @@ elif page == "Bilgi Tabani":
         st.markdown(
             "Her calisan kural icin bir **guven puani** hesaplanir. "
             "Bu puan, siniflandirmanin ne kadar **emin** oldugunu gosterir."
+        )
+        st.markdown(
+            "Bu formul bu proje icin **ozel olarak tasarlanmistir**. "
+            "Standart bir kutuphane formulu degildir — mantigi sudur: "
+            "ne kadar cok terim eslesirse ve sikayet ne kadar sert bir dilde "
+            "yazilmissa, guven o kadar yuksek olur. Normalizasyon tavan degeri "
+            "(30) deneysel olarak belirlenmistir."
         )
 
         st.markdown("**Formul:**")
