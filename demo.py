@@ -71,7 +71,7 @@ def tr_icon(cat_id):
 # Sidebar
 # ------------------------------------------------------------------
 with st.sidebar:
-    st.image("https://img.icons8.com/fluency/96/hotel-building.png", width=64)
+    st.image(str(ROOT / "aqua_fantasy_logo.png"), width=160)
     st.title("Otel Sikayet Siniflandirma")
     st.caption("Kural Tabanli Akilli Sistem")
     st.divider()
@@ -113,8 +113,10 @@ with st.sidebar:
 # ==================================================================
 if page == "Proje Tanitimi":
     st.title("🏨 Baglamsal Kural Tabanli Otel Sikayet Siniflandirma Sistemi")
-    st.markdown("**Aqua Fantasy Aquapark Hotel & Spa — Ozel Demo**")
-    st.markdown("*Sayin Onur Yapici, IT Muduru*")
+    st.markdown(
+        "**Bu demo, Aqua Fantasy Aquapark Hotel & Spa IT Muduru "
+        "Sayin Onur Yapici'ya ozel olarak hazirlanmistir.**"
+    )
     st.divider()
 
     st.subheader("Proje Nedir?")
@@ -382,7 +384,7 @@ elif page == "Canli Siniflandirici":
 # SAYFA: Sistem Paneli
 # ==================================================================
 elif page == "Sistem Paneli":
-    st.header("📊 Sistem Paneli")
+    st.header("📊 Raporlama & Analiz Paneli")
 
     def stats(df):
         t = len(df)
@@ -393,45 +395,64 @@ elif page == "Sistem Paneli":
             "multi":  (df["num_categories"] > 1).sum(),
         }
 
+    def cat_freq(df):
+        counter = Counter()
+        for cats_str in df["predicted_categories"]:
+            for c in str(cats_str).split(", "):
+                if c and c != "other":
+                    counter[c] += 1
+        return counter
+
     s1, s2 = stats(v1_df), stats(v2_df)
+    v1c, v2c = cat_freq(v1_df), cat_freq(v2_df)
+    all_cats = sorted(set(v1c) | set(v2c))
 
-    st.subheader("v1 → v2 Karsilastirmasi")
-    st.markdown(
-        "Hata analizi sonrasinda bilgi tabani genisletildi. "
-        "Asagida iyilestirme sonuclari:"
-    )
+    # ── KPI Row ──────────────────────────────────────────────────
+    st.subheader("Genel Bakis")
 
-    mc = st.columns(5)
-    mc[0].metric("Toplam Sikayet", s2["total"])
-    mc[1].metric("Eslesen", s2["matched"],
-                 delta=f"+{s2['matched']-s1['matched']} (v1'e gore)")
-    mc[2].metric("Siniflandirilamayan", s2["other"],
-                 delta=f"{s2['other']-s1['other']} (v1'e gore)", delta_color="inverse")
-    mc[3].metric("Tek Kategori", s2["single"],
-                 delta=f"{s2['single']-s1['single']:+d}")
-    mc[4].metric("Coklu Kategori", s2["multi"],
-                 delta=f"{s2['multi']-s1['multi']:+d}")
+    kpi = st.columns(6)
+    kpi[0].metric("Toplam Sikayet", f"{s2['total']:,}")
+    kpi[1].metric("Siniflandirilan", f"{s2['matched']:,}",
+                  delta=f"+{s2['matched']-s1['matched']} iyilesti")
+    kpi[2].metric("Kapsam Orani", f"%{s2['matched']/s2['total']*100:.1f}",
+                  delta=f"+{(s2['matched']-s1['matched'])/s2['total']*100:.1f}pp")
+    kpi[3].metric("Siniflandirilamayan", f"{s2['other']:,}",
+                  delta=f"{s2['other']-s1['other']}", delta_color="inverse")
+    kpi[4].metric("Tek Etiketli", f"{s2['single']:,}")
+    kpi[5].metric("Coklu Etiketli", f"{s2['multi']:,}")
 
-    ch1, ch2 = st.columns(2)
+    st.divider()
 
-    with ch1:
-        fig_cov = go.Figure()
-        fig_cov.add_trace(go.Bar(
-            name="v1 (ilk)", x=["Eslesen", "Siniflandirilamayan"],
-            y=[s1["matched"], s1["other"]], marker_color="#6c757d",
+    # ── Coverage Gauge + Pie ─────────────────────────────────────
+    st.subheader("Kapsam Performansi")
+    g1, g2, g3 = st.columns(3)
+
+    with g1:
+        fig_gauge = go.Figure(go.Indicator(
+            mode="gauge+number+delta",
+            value=s2["matched"] / s2["total"] * 100,
+            delta={"reference": s1["matched"] / s1["total"] * 100,
+                   "suffix": "pp", "increasing": {"color": "#198754"}},
+            number={"suffix": "%", "font": {"size": 42}},
+            title={"text": "v2 Kapsam Orani"},
+            gauge={
+                "axis": {"range": [0, 100], "ticksuffix": "%"},
+                "bar": {"color": "#0d6efd"},
+                "steps": [
+                    {"range": [0, 50], "color": "#f8d7da"},
+                    {"range": [50, 75], "color": "#fff3cd"},
+                    {"range": [75, 100], "color": "#d1e7dd"},
+                ],
+                "threshold": {
+                    "line": {"color": "#dc3545", "width": 3},
+                    "thickness": 0.8, "value": s1["matched"] / s1["total"] * 100,
+                },
+            },
         ))
-        fig_cov.add_trace(go.Bar(
-            name="v2 (iyilestirilmis)", x=["Eslesen", "Siniflandirilamayan"],
-            y=[s2["matched"], s2["other"]], marker_color="#0d6efd",
-        ))
-        fig_cov.update_layout(
-            barmode="group", title="Kapsam: v1 vs v2",
-            yaxis_title="Sikayet Sayisi", height=350,
-            margin=dict(t=40, b=10),
-        )
-        st.plotly_chart(fig_cov, use_container_width=True)
+        fig_gauge.update_layout(height=280, margin=dict(t=40, b=10))
+        st.plotly_chart(fig_gauge, use_container_width=True)
 
-    with ch2:
+    with g2:
         pie_data = pd.DataFrame({
             "Tur": ["Tek Kategori", "Coklu Kategori", "Siniflandirilamayan"],
             "Sayi": [s2["single"], s2["multi"], s2["other"]],
@@ -444,58 +465,292 @@ elif page == "Sistem Paneli":
                 "Coklu Kategori": "#198754",
                 "Siniflandirilamayan": "#adb5bd",
             },
-            title="v2 Siniflandirma Dagilimi",
-            hole=0.4,
+            title="Siniflandirma Tipi Dagilimi",
+            hole=0.45,
         )
-        fig_pie.update_layout(height=350, margin=dict(t=40, b=10))
+        fig_pie.update_traces(textinfo="percent+value")
+        fig_pie.update_layout(height=280, margin=dict(t=40, b=10))
         st.plotly_chart(fig_pie, use_container_width=True)
 
-    st.subheader("Kategori Frekanslari (v1 vs v2)")
+    with g3:
+        fig_cov = go.Figure()
+        fig_cov.add_trace(go.Bar(
+            name="v1 (ilk)", x=["Eslesen", "Siniflandirilamayan"],
+            y=[s1["matched"], s1["other"]], marker_color="#6c757d",
+            text=[s1["matched"], s1["other"]], textposition="auto",
+        ))
+        fig_cov.add_trace(go.Bar(
+            name="v2 (iyilestirilmis)", x=["Eslesen", "Siniflandirilamayan"],
+            y=[s2["matched"], s2["other"]], marker_color="#0d6efd",
+            text=[s2["matched"], s2["other"]], textposition="auto",
+        ))
+        fig_cov.update_layout(
+            barmode="group", title="v1 vs v2 Karsilastirmasi",
+            yaxis_title="Sikayet Sayisi", height=280,
+            margin=dict(t=40, b=10),
+        )
+        st.plotly_chart(fig_cov, use_container_width=True)
 
-    def cat_freq(df):
-        counter = Counter()
-        for cats_str in df["predicted_categories"]:
-            for c in str(cats_str).split(", "):
-                if c and c != "other":
-                    counter[c] += 1
-        return counter
+    st.divider()
 
-    v1c, v2c = cat_freq(v1_df), cat_freq(v2_df)
-    all_cats = sorted(set(v1c) | set(v2c))
+    # ── Departman Bazli Analiz ───────────────────────────────────
+    st.subheader("Departman Bazli Sikayet Analizi")
 
-    fig_cats = go.Figure()
-    fig_cats.add_trace(go.Bar(
-        name="v1",
+    final_counts = v2_df["final_category"].value_counts()
+    cat_order = [c for c in final_counts.index if c != "other"]
+
+    d1, d2 = st.columns(2)
+
+    with d1:
+        fig_dept = go.Figure(go.Bar(
+            x=[final_counts.get(c, 0) for c in cat_order],
+            y=[f"{tr_icon(c)} {tr_name(c)}" for c in cat_order],
+            orientation="h",
+            marker_color=[CATEGORY_COLORS.get(c, "#6c757d") for c in cat_order],
+            text=[final_counts.get(c, 0) for c in cat_order],
+            textposition="outside",
+        ))
+        fig_dept.update_layout(
+            title="Ana Kategori Bazinda Sikayet Sayisi",
+            height=400, yaxis=dict(autorange="reversed"),
+            xaxis_title="Sikayet Sayisi",
+            margin=dict(t=40, b=10, l=10, r=40),
+        )
+        st.plotly_chart(fig_dept, use_container_width=True)
+
+    with d2:
+        total_classified = sum(final_counts.get(c, 0) for c in cat_order)
+        pct_vals = [final_counts.get(c, 0) / total_classified * 100
+                    for c in cat_order]
+        fig_pct = go.Figure(go.Bar(
+            x=pct_vals,
+            y=[f"{tr_icon(c)} {tr_name(c)}" for c in cat_order],
+            orientation="h",
+            marker_color=[CATEGORY_COLORS.get(c, "#6c757d") for c in cat_order],
+            text=[f"%{v:.1f}" for v in pct_vals],
+            textposition="outside",
+        ))
+        fig_pct.update_layout(
+            title="Kategori Yuzdelik Dagilimi",
+            height=400, yaxis=dict(autorange="reversed"),
+            xaxis_title="Yuzde (%)", xaxis_range=[0, max(pct_vals) * 1.2],
+            margin=dict(t=40, b=10, l=10, r=40),
+        )
+        st.plotly_chart(fig_pct, use_container_width=True)
+
+    st.divider()
+
+    # ── v1 vs v2 Category Comparison ─────────────────────────────
+    st.subheader("Kategori Bazinda v1 → v2 Iyilestirme")
+
+    fig_comp = go.Figure()
+    fig_comp.add_trace(go.Bar(
+        name="v1 (oncesi)",
         y=[tr_name(c) for c in all_cats],
         x=[v1c.get(c, 0) for c in all_cats],
         orientation="h", marker_color="#6c757d",
+        text=[v1c.get(c, 0) for c in all_cats], textposition="auto",
     ))
-    fig_cats.add_trace(go.Bar(
-        name="v2",
+    fig_comp.add_trace(go.Bar(
+        name="v2 (sonrasi)",
         y=[tr_name(c) for c in all_cats],
         x=[v2c.get(c, 0) for c in all_cats],
         orientation="h", marker_color="#0d6efd",
+        text=[v2c.get(c, 0) for c in all_cats], textposition="auto",
     ))
-    fig_cats.update_layout(
-        barmode="group", height=400,
-        xaxis_title="Frekans", margin=dict(t=10, b=10),
+    fig_comp.update_layout(
+        barmode="group", height=420,
+        xaxis_title="Toplam Esleme Sayisi (coklu etiket dahil)",
+        margin=dict(t=10, b=10),
     )
-    st.plotly_chart(fig_cats, use_container_width=True)
+    st.plotly_chart(fig_comp, use_container_width=True)
 
-    st.subheader("v2 — Ana Kategori Dagilimi")
-    final_counts = v2_df["final_category"].value_counts()
-    fig_final = go.Figure(go.Bar(
-        x=final_counts.values,
-        y=[f"{tr_icon(c)} {tr_name(c)}" for c in final_counts.index],
-        orientation="h",
-        marker_color=[CATEGORY_COLORS.get(c, "#6c757d") for c in final_counts.index],
-        text=final_counts.values, textposition="auto",
-    ))
-    fig_final.update_layout(
-        height=420, yaxis=dict(autorange="reversed"),
-        xaxis_title="Sikayet Sayisi", margin=dict(t=10, b=10, l=10),
+    # ── Improvement delta table ──────────────────────────────────
+    improvement_rows = []
+    for c in all_cats:
+        v1_val = v1c.get(c, 0)
+        v2_val = v2c.get(c, 0)
+        delta = v2_val - v1_val
+        pct_change = (delta / v1_val * 100) if v1_val > 0 else 0
+        improvement_rows.append({
+            "Kategori": f"{tr_icon(c)} {tr_name(c)}",
+            "v1 Sayi": v1_val,
+            "v2 Sayi": v2_val,
+            "Fark": f"+{delta}" if delta >= 0 else str(delta),
+            "Degisim (%)": f"%{pct_change:+.1f}",
+        })
+    improvement_df = pd.DataFrame(improvement_rows)
+    st.dataframe(improvement_df, use_container_width=True, hide_index=True)
+
+    st.divider()
+
+    # ── Treemap ──────────────────────────────────────────────────
+    st.subheader("Sikayet Kategorisi Agac Haritasi (Treemap)")
+
+    treemap_data = []
+    for c in cat_order:
+        treemap_data.append({
+            "Kategori": tr_name(c),
+            "Sayi": final_counts.get(c, 0),
+            "id": c,
+        })
+    treemap_df = pd.DataFrame(treemap_data)
+
+    fig_tree = px.treemap(
+        treemap_df, path=["Kategori"], values="Sayi",
+        color="Sayi",
+        color_continuous_scale=["#d4edda", "#28a745", "#155724"],
     )
-    st.plotly_chart(fig_final, use_container_width=True)
+    fig_tree.update_traces(
+        textinfo="label+value+percent root",
+        textfont_size=14,
+    )
+    fig_tree.update_layout(
+        height=400, margin=dict(t=10, b=10, l=10, r=10),
+        coloraxis_showscale=False,
+    )
+    st.plotly_chart(fig_tree, use_container_width=True)
+
+    st.divider()
+
+    # ── Radar Chart ──────────────────────────────────────────────
+    st.subheader("Departman Radar Grafigi")
+
+    r1, r2 = st.columns(2)
+
+    with r1:
+        radar_cats = [c for c in all_cats]
+        radar_v1 = [v1c.get(c, 0) for c in radar_cats]
+        radar_v2 = [v2c.get(c, 0) for c in radar_cats]
+        radar_labels = [tr_name(c) for c in radar_cats]
+
+        fig_radar = go.Figure()
+        fig_radar.add_trace(go.Scatterpolar(
+            r=radar_v1 + [radar_v1[0]],
+            theta=radar_labels + [radar_labels[0]],
+            fill="toself", name="v1",
+            fillcolor="rgba(108,117,125,0.15)",
+            line_color="#6c757d",
+        ))
+        fig_radar.add_trace(go.Scatterpolar(
+            r=radar_v2 + [radar_v2[0]],
+            theta=radar_labels + [radar_labels[0]],
+            fill="toself", name="v2",
+            fillcolor="rgba(13,110,253,0.15)",
+            line_color="#0d6efd",
+        ))
+        fig_radar.update_layout(
+            polar=dict(radialaxis=dict(visible=True)),
+            title="v1 vs v2 — Kategori Karsilastirmasi",
+            height=420, margin=dict(t=60, b=20),
+        )
+        st.plotly_chart(fig_radar, use_container_width=True)
+
+    with r2:
+        conf_data = []
+        for _, row in v2_df.iterrows():
+            scores_str = str(row["scores"])
+            cat = row["final_category"]
+            if cat == "other" or scores_str == "{}":
+                continue
+            try:
+                scores_dict = eval(scores_str)
+                best = max(scores_dict.values())
+                conf_data.append({"Kategori": tr_name(cat), "Guven": best, "id": cat})
+            except Exception:
+                continue
+
+        if conf_data:
+            conf_df = pd.DataFrame(conf_data)
+            fig_box = px.box(
+                conf_df, x="Kategori", y="Guven",
+                color="Kategori",
+                color_discrete_map={
+                    tr_name(c): CATEGORY_COLORS[c] for c in CATEGORY_COLORS
+                },
+                title="Kategori Bazinda Guven Puani Dagilimi",
+            )
+            fig_box.update_layout(
+                height=420, showlegend=False,
+                xaxis_tickangle=-35,
+                margin=dict(t=60, b=20),
+                yaxis_title="Guven Puani",
+            )
+            st.plotly_chart(fig_box, use_container_width=True)
+
+    st.divider()
+
+    # ── Funnel Chart ─────────────────────────────────────────────
+    st.subheader("Siniflandirma Hunisi")
+
+    fig_funnel = go.Figure(go.Funnel(
+        y=["Toplam Sikayet", "Siniflandirilan", "Tek Etiketli",
+           "Coklu Etiketli", "Siniflandirilamayan"],
+        x=[s2["total"], s2["matched"], s2["single"],
+           s2["multi"], s2["other"]],
+        textinfo="value+percent initial",
+        marker_color=["#0d6efd", "#198754", "#20c997", "#fd7e14", "#adb5bd"],
+        connector_line_color="#dee2e6",
+    ))
+    fig_funnel.update_layout(
+        height=350, margin=dict(t=10, b=10),
+    )
+    st.plotly_chart(fig_funnel, use_container_width=True)
+
+    st.divider()
+
+    # ── Stacked category co-occurrence ───────────────────────────
+    st.subheader("Coklu Etiket Birlestirme Analizi")
+    st.markdown(
+        "Bir sikayet birden fazla kategori aldiginda, "
+        "hangi kategoriler birlikte gorunuyor?"
+    )
+
+    multi_df = v2_df[v2_df["num_categories"] > 1]
+    pair_counter = Counter()
+    for cats_str in multi_df["predicted_categories"]:
+        parts = sorted([c.strip() for c in str(cats_str).split(",") if c.strip()])
+        for i in range(len(parts)):
+            for j in range(i + 1, len(parts)):
+                pair_counter[(parts[i], parts[j])] += 1
+
+    if pair_counter:
+        top_pairs = pair_counter.most_common(12)
+        pair_labels = [f"{tr_name(a)} + {tr_name(b)}" for (a, b), _ in top_pairs]
+        pair_vals = [cnt for _, cnt in top_pairs]
+
+        fig_pairs = go.Figure(go.Bar(
+            x=pair_vals, y=pair_labels,
+            orientation="h",
+            marker_color="#6f42c1",
+            text=pair_vals, textposition="auto",
+        ))
+        fig_pairs.update_layout(
+            title="En Sik Birlikte Gorulen Kategori Ciftleri",
+            height=max(300, len(top_pairs) * 35 + 80),
+            yaxis=dict(autorange="reversed"),
+            xaxis_title="Birlikte Gorunme Sayisi",
+            margin=dict(t=40, b=10, l=10),
+        )
+        st.plotly_chart(fig_pairs, use_container_width=True)
+
+    st.divider()
+
+    # ── Summary Table ────────────────────────────────────────────
+    st.subheader("Ozet Rapor Tablosu")
+
+    summary_rows = []
+    for c in cat_order:
+        cat_df = v2_df[v2_df["final_category"] == c]
+        summary_rows.append({
+            "Kategori": f"{tr_icon(c)} {tr_name(c)}",
+            "Sikayet Sayisi": len(cat_df),
+            "Oran (%)": f"%{len(cat_df) / len(v2_df) * 100:.1f}",
+            "Ort. Kategori Sayisi": f"{cat_df['num_categories'].mean():.1f}",
+            "v1 → v2 Artis": f"+{v2c.get(c, 0) - v1c.get(c, 0)}",
+        })
+    summary_table = pd.DataFrame(summary_rows)
+    st.dataframe(summary_table, use_container_width=True, hide_index=True)
 
 
 # ==================================================================
@@ -586,24 +841,23 @@ elif page == "Veri Seti Gezgini":
 
     st.caption(f"{len(v2_df)} sikayetten {len(filtered)} tanesi gosteriliyor")
 
-    for _, row in filtered.head(50).iterrows():
-        text_preview = str(row["original_text"])[:250]
-        if len(str(row["original_text"])) > 250:
-            text_preview += "..."
-
+    for idx, (_, row) in enumerate(filtered.head(50).iterrows()):
+        full_text = str(row["original_text"])
+        preview = full_text[:100] + "..." if len(full_text) > 100 else full_text
         cat_id = row["final_category"]
         color = CATEGORY_COLORS.get(cat_id, "#6c757d")
 
-        with st.container(border=True):
-            rc1, rc2 = st.columns([4, 1])
-            with rc1:
-                st.markdown(text_preview)
-            with rc2:
-                st.markdown(
-                    f"<span style='background:{color};color:white;"
-                    f"padding:4px 10px;border-radius:12px;font-size:0.85em'>"
-                    f"{tr_icon(cat_id)} {tr_name(cat_id)}</span>",
-                    unsafe_allow_html=True,
-                )
-                if row["num_categories"] > 1:
-                    st.caption(f"Tumu: {row['predicted_categories']}")
+        badge = (
+            f"<span style='background:{color};color:white;"
+            f"padding:3px 10px;border-radius:12px;font-size:0.82em'>"
+            f"{tr_icon(cat_id)} {tr_name(cat_id)}</span>"
+        )
+
+        with st.expander(f"{preview}", expanded=False):
+            st.markdown(badge, unsafe_allow_html=True)
+            if row["num_categories"] > 1:
+                st.caption(f"Tum kategoriler: {row['predicted_categories']}")
+            st.markdown("---")
+            st.markdown(full_text)
+            if str(row.get("matched_rules", "")) not in ("", "nan"):
+                st.caption(f"Calisan kurallar: {row['matched_rules']}")
