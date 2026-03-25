@@ -51,12 +51,11 @@ CATEGORY_COLORS = {
 @st.cache_data
 def load_data():
     kb = load_knowledge_base(str(ROOT / "improved_knowledge_base.json"))
-    v1 = pd.read_csv(ROOT / "classified_complaints.csv")
     v2 = pd.read_csv(ROOT / "classified_complaints_v2.csv")
-    return kb, v1, v2
+    return kb, v2
 
 
-kb, v1_df, v2_df = load_data()
+kb, v2_df = load_data()
 
 
 def tr_name(cat_id):
@@ -403,38 +402,32 @@ elif page == "Sistem Paneli":
                     counter[c] += 1
         return counter
 
-    s1, s2 = stats(v1_df), stats(v2_df)
-    v1c, v2c = cat_freq(v1_df), cat_freq(v2_df)
-    all_cats = sorted(set(v1c) | set(v2c))
+    st_ = stats(v2_df)
+    v2c = cat_freq(v2_df)
+    all_cats = sorted(v2c.keys())
 
     # ── KPI Row ──────────────────────────────────────────────────
     st.subheader("Genel Bakis")
 
-    kpi = st.columns(6)
-    kpi[0].metric("Toplam Sikayet", f"{s2['total']:,}")
-    kpi[1].metric("Siniflandirilan", f"{s2['matched']:,}",
-                  delta=f"+{s2['matched']-s1['matched']} iyilesti")
-    kpi[2].metric("Kapsam Orani", f"%{s2['matched']/s2['total']*100:.1f}",
-                  delta=f"+{(s2['matched']-s1['matched'])/s2['total']*100:.1f}pp")
-    kpi[3].metric("Siniflandirilamayan", f"{s2['other']:,}",
-                  delta=f"{s2['other']-s1['other']}", delta_color="inverse")
-    kpi[4].metric("Tek Etiketli", f"{s2['single']:,}")
-    kpi[5].metric("Coklu Etiketli", f"{s2['multi']:,}")
+    kpi = st.columns(5)
+    kpi[0].metric("Toplam Sikayet", f"{st_['total']:,}")
+    kpi[1].metric("Siniflandirilan", f"{st_['matched']:,}")
+    kpi[2].metric("Kapsam Orani", f"%{st_['matched']/st_['total']*100:.1f}")
+    kpi[3].metric("Tek Etiketli", f"{st_['single']:,}")
+    kpi[4].metric("Coklu Etiketli", f"{st_['multi']:,}")
 
     st.divider()
 
     # ── Coverage Gauge + Pie ─────────────────────────────────────
     st.subheader("Kapsam Performansi")
-    g1, g2, g3 = st.columns(3)
+    g1, g2 = st.columns(2)
 
     with g1:
         fig_gauge = go.Figure(go.Indicator(
-            mode="gauge+number+delta",
-            value=s2["matched"] / s2["total"] * 100,
-            delta={"reference": s1["matched"] / s1["total"] * 100,
-                   "suffix": "pp", "increasing": {"color": "#198754"}},
-            number={"suffix": "%", "font": {"size": 42}},
-            title={"text": "v2 Kapsam Orani"},
+            mode="gauge+number",
+            value=st_["matched"] / st_["total"] * 100,
+            number={"suffix": "%", "font": {"size": 48}},
+            title={"text": "Kapsam Orani"},
             gauge={
                 "axis": {"range": [0, 100], "ticksuffix": "%"},
                 "bar": {"color": "#0d6efd"},
@@ -443,19 +436,15 @@ elif page == "Sistem Paneli":
                     {"range": [50, 75], "color": "#fff3cd"},
                     {"range": [75, 100], "color": "#d1e7dd"},
                 ],
-                "threshold": {
-                    "line": {"color": "#dc3545", "width": 3},
-                    "thickness": 0.8, "value": s1["matched"] / s1["total"] * 100,
-                },
             },
         ))
-        fig_gauge.update_layout(height=280, margin=dict(t=40, b=10))
+        fig_gauge.update_layout(height=300, margin=dict(t=40, b=10))
         st.plotly_chart(fig_gauge, use_container_width=True)
 
     with g2:
         pie_data = pd.DataFrame({
             "Tur": ["Tek Kategori", "Coklu Kategori", "Siniflandirilamayan"],
-            "Sayi": [s2["single"], s2["multi"], s2["other"]],
+            "Sayi": [st_["single"], st_["multi"], st_["other"]],
         })
         fig_pie = px.pie(
             pie_data, values="Sayi", names="Tur",
@@ -469,27 +458,8 @@ elif page == "Sistem Paneli":
             hole=0.45,
         )
         fig_pie.update_traces(textinfo="percent+value")
-        fig_pie.update_layout(height=280, margin=dict(t=40, b=10))
+        fig_pie.update_layout(height=300, margin=dict(t=40, b=10))
         st.plotly_chart(fig_pie, use_container_width=True)
-
-    with g3:
-        fig_cov = go.Figure()
-        fig_cov.add_trace(go.Bar(
-            name="v1 (ilk)", x=["Eslesen", "Siniflandirilamayan"],
-            y=[s1["matched"], s1["other"]], marker_color="#6c757d",
-            text=[s1["matched"], s1["other"]], textposition="auto",
-        ))
-        fig_cov.add_trace(go.Bar(
-            name="v2 (iyilestirilmis)", x=["Eslesen", "Siniflandirilamayan"],
-            y=[s2["matched"], s2["other"]], marker_color="#0d6efd",
-            text=[s2["matched"], s2["other"]], textposition="auto",
-        ))
-        fig_cov.update_layout(
-            barmode="group", title="v1 vs v2 Karsilastirmasi",
-            yaxis_title="Sikayet Sayisi", height=280,
-            margin=dict(t=40, b=10),
-        )
-        st.plotly_chart(fig_cov, use_container_width=True)
 
     st.divider()
 
@@ -511,7 +481,7 @@ elif page == "Sistem Paneli":
             textposition="outside",
         ))
         fig_dept.update_layout(
-            title="Ana Kategori Bazinda Sikayet Sayisi",
+            title="Kategori Bazinda Sikayet Sayisi",
             height=400, yaxis=dict(autorange="reversed"),
             xaxis_title="Sikayet Sayisi",
             margin=dict(t=40, b=10, l=10, r=40),
@@ -540,59 +510,14 @@ elif page == "Sistem Paneli":
 
     st.divider()
 
-    # ── v1 vs v2 Category Comparison ─────────────────────────────
-    st.subheader("Kategori Bazinda v1 → v2 Iyilestirme")
-
-    fig_comp = go.Figure()
-    fig_comp.add_trace(go.Bar(
-        name="v1 (oncesi)",
-        y=[tr_name(c) for c in all_cats],
-        x=[v1c.get(c, 0) for c in all_cats],
-        orientation="h", marker_color="#6c757d",
-        text=[v1c.get(c, 0) for c in all_cats], textposition="auto",
-    ))
-    fig_comp.add_trace(go.Bar(
-        name="v2 (sonrasi)",
-        y=[tr_name(c) for c in all_cats],
-        x=[v2c.get(c, 0) for c in all_cats],
-        orientation="h", marker_color="#0d6efd",
-        text=[v2c.get(c, 0) for c in all_cats], textposition="auto",
-    ))
-    fig_comp.update_layout(
-        barmode="group", height=420,
-        xaxis_title="Toplam Esleme Sayisi (coklu etiket dahil)",
-        margin=dict(t=10, b=10),
-    )
-    st.plotly_chart(fig_comp, use_container_width=True)
-
-    # ── Improvement delta table ──────────────────────────────────
-    improvement_rows = []
-    for c in all_cats:
-        v1_val = v1c.get(c, 0)
-        v2_val = v2c.get(c, 0)
-        delta = v2_val - v1_val
-        pct_change = (delta / v1_val * 100) if v1_val > 0 else 0
-        improvement_rows.append({
-            "Kategori": f"{tr_icon(c)} {tr_name(c)}",
-            "v1 Sayi": v1_val,
-            "v2 Sayi": v2_val,
-            "Fark": f"+{delta}" if delta >= 0 else str(delta),
-            "Degisim (%)": f"%{pct_change:+.1f}",
-        })
-    improvement_df = pd.DataFrame(improvement_rows)
-    st.dataframe(improvement_df, use_container_width=True, hide_index=True)
-
-    st.divider()
-
     # ── Treemap ──────────────────────────────────────────────────
-    st.subheader("Sikayet Kategorisi Agac Haritasi (Treemap)")
+    st.subheader("Sikayet Kategorisi Agac Haritasi")
 
     treemap_data = []
     for c in cat_order:
         treemap_data.append({
             "Kategori": tr_name(c),
             "Sayi": final_counts.get(c, 0),
-            "id": c,
         })
     treemap_df = pd.DataFrame(treemap_data)
 
@@ -613,36 +538,29 @@ elif page == "Sistem Paneli":
 
     st.divider()
 
-    # ── Radar Chart ──────────────────────────────────────────────
-    st.subheader("Departman Radar Grafigi")
+    # ── Radar + Box Plot ─────────────────────────────────────────
+    st.subheader("Departman Profili")
 
     r1, r2 = st.columns(2)
 
     with r1:
-        radar_cats = [c for c in all_cats]
-        radar_v1 = [v1c.get(c, 0) for c in radar_cats]
-        radar_v2 = [v2c.get(c, 0) for c in radar_cats]
-        radar_labels = [tr_name(c) for c in radar_cats]
+        radar_vals = [v2c.get(c, 0) for c in all_cats]
+        radar_labels = [tr_name(c) for c in all_cats]
 
         fig_radar = go.Figure()
         fig_radar.add_trace(go.Scatterpolar(
-            r=radar_v1 + [radar_v1[0]],
+            r=radar_vals + [radar_vals[0]],
             theta=radar_labels + [radar_labels[0]],
-            fill="toself", name="v1",
-            fillcolor="rgba(108,117,125,0.15)",
-            line_color="#6c757d",
-        ))
-        fig_radar.add_trace(go.Scatterpolar(
-            r=radar_v2 + [radar_v2[0]],
-            theta=radar_labels + [radar_labels[0]],
-            fill="toself", name="v2",
+            fill="toself",
             fillcolor="rgba(13,110,253,0.15)",
             line_color="#0d6efd",
+            name="Sikayet Dagilimi",
         ))
         fig_radar.update_layout(
             polar=dict(radialaxis=dict(visible=True)),
-            title="v1 vs v2 — Kategori Karsilastirmasi",
+            title="Kategori Radar Grafigi",
             height=420, margin=dict(t=60, b=20),
+            showlegend=False,
         )
         st.plotly_chart(fig_radar, use_container_width=True)
 
@@ -686,8 +604,8 @@ elif page == "Sistem Paneli":
     fig_funnel = go.Figure(go.Funnel(
         y=["Toplam Sikayet", "Siniflandirilan", "Tek Etiketli",
            "Coklu Etiketli", "Siniflandirilamayan"],
-        x=[s2["total"], s2["matched"], s2["single"],
-           s2["multi"], s2["other"]],
+        x=[st_["total"], st_["matched"], st_["single"],
+           st_["multi"], st_["other"]],
         textinfo="value+percent initial",
         marker_color=["#0d6efd", "#198754", "#20c997", "#fd7e14", "#adb5bd"],
         connector_line_color="#dee2e6",
@@ -699,7 +617,7 @@ elif page == "Sistem Paneli":
 
     st.divider()
 
-    # ── Stacked category co-occurrence ───────────────────────────
+    # ── Co-occurrence ────────────────────────────────────────────
     st.subheader("Coklu Etiket Birlestirme Analizi")
     st.markdown(
         "Bir sikayet birden fazla kategori aldiginda, "
@@ -746,8 +664,8 @@ elif page == "Sistem Paneli":
             "Kategori": f"{tr_icon(c)} {tr_name(c)}",
             "Sikayet Sayisi": len(cat_df),
             "Oran (%)": f"%{len(cat_df) / len(v2_df) * 100:.1f}",
-            "Ort. Kategori Sayisi": f"{cat_df['num_categories'].mean():.1f}",
-            "v1 → v2 Artis": f"+{v2c.get(c, 0) - v1c.get(c, 0)}",
+            "Ort. Etiket Sayisi": f"{cat_df['num_categories'].mean():.1f}",
+            "Toplam Esleme": v2c.get(c, 0),
         })
     summary_table = pd.DataFrame(summary_rows)
     st.dataframe(summary_table, use_container_width=True, hide_index=True)
@@ -801,12 +719,59 @@ elif page == "Bilgi Tabani":
             with st.expander(f"{name} ({len(terms)} terim)"):
                 st.write(", ".join(sorted(terms)))
 
+    kb_t4 = st.tabs(["Akilli Dil Analizi Mekanizmasi"])[0]
+    with kb_t4:
+        st.markdown(
+            "Sistem sadece anahtar kelime aramaz — metni **anlamli sekilde** "
+            "yorumlamak icin iki ozel mekanizma kullanir:"
+        )
+
+        st.subheader("1. Siddet Belirtecleri (Amplifiers)")
+        st.markdown(
+            "Bunlar bir sikayetin **ciddiyetini arttiran** ifadelerdir. "
+            "Eger metinde bu ifadelerden biri geciyorsa, sistemin verdigi "
+            "**guven puani yukselir** — yani sikayet daha kesin olarak siniflandirilir."
+        )
+        st.info(
+            '**Ornek:** *"The room was dirty"* → normal sikayet.  \n'
+            '*"The room was dirty, **worst ever**, **never again**"* '
+            "→ siddet belirtecleri guven puanini arttirir."
+        )
+        amp_sorted = sorted(kb["concepts"]["amplifiers"])
+        cols_amp = st.columns(4)
+        per_col = len(amp_sorted) // 4 + 1
+        for i, col in enumerate(cols_amp):
+            chunk = amp_sorted[i * per_col:(i + 1) * per_col]
+            col.markdown("\n".join(f"- `{t}`" for t in chunk))
+
         st.divider()
-        st.subheader("Olumsuz Guclendiriciler")
-        st.write(", ".join(sorted(kb["concepts"]["amplifiers"])))
-        st.subheader("Olumsuzluk Ipuclari")
-        st.write(", ".join(sorted(kb["concepts"]["negation_cues"])))
-        st.metric("Olumsuzluk Penceresi", f"{kb['concepts']['negation_window']} kelime")
+
+        st.subheader("2. Olumsuzluk Algilama (Negation Detection)")
+        st.markdown(
+            "Bu mekanizma **yanlis pozitifleri** onler. Bir misafir "
+            '*"The room was **not** dirty"* dediginde, sikayet **degildir**. '
+            "Sistem asagidaki olumsuzluk sozcuklerini tanir ve yakinindaki "
+            "sorun terimlerini **devre disi birakir**."
+        )
+        st.info(
+            '**Ornek:** *"The staff was **not** rude at all"* → '
+            '"rude" kelimesi bulunur ama "not" olumsuzlugu yakalayip '
+            "**Personel Davranisi** kategorisini **tetiklemez**."
+        )
+
+        neg_sorted = sorted(kb["concepts"]["negation_cues"])
+        st.markdown("**Taninan olumsuzluk sozcukleri:**")
+        st.markdown("  ".join(f"`{t}`" for t in neg_sorted))
+
+        st.markdown("")
+        window = kb["concepts"]["negation_window"]
+        st.markdown(
+            f"**Tarama mesafesi:** Olumsuzluk sozcugu bulundugunda, "
+            f"**sonraki {window} kelime** icindeki sorun terimleri iptal edilir.  \n"
+            f'Yani *"not dirty room"* icinde "dirty" iptal olur, '
+            f'ama *"not happy but the room was dirty"* icinde "dirty" iptal **olmaz** '
+            f"cunku aralarinda {window}'ten fazla kelime vardir."
+        )
 
 
 # ==================================================================
