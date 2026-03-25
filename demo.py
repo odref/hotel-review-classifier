@@ -124,7 +124,7 @@ if page == "Proje Tanitimi":
     olarak analiz ederek **9 farkli sikayet kategorisine** siniflandiran bir
     **kural tabanli yapay zeka** motorudur.
 
-    Makine ogrenimi veya dis API kullanmaz — tamamen **bilgi tabani ve
+    Makine ogrenimi veya API kullanmaz — tamamen **bilgi tabani ve
     IF-THEN kurallari** ile calisir. Bu sayede:
 
     - Her karar **izlenebilir ve aciklanabilir**
@@ -670,6 +670,229 @@ elif page == "Sistem Paneli":
     summary_table = pd.DataFrame(summary_rows)
     st.dataframe(summary_table, use_container_width=True, hide_index=True)
 
+    st.divider()
+
+    # ── Test Suite Metrics ───────────────────────────────────────
+    st.subheader("Dogruluk Metrikleri (Test Paketi)")
+    st.markdown(
+        "Asagidaki metrikler, **17 elle hazirlanmis test cumlesine** "
+        "karsi hesaplanmistir. Her test cumlesinin beklenen kategorisi "
+        "onceden belirlenmistir; sistemin tahminleri bu beklentilerle karsilastirilir."
+    )
+
+    TEST_SUITE = [
+        ("The bathroom was absolutely filthy. There was mold in the shower and hair on the towels.", ["housekeeping"]),
+        ("The front desk staff was incredibly rude and refused to help us with our problem.", ["staff"]),
+        ("The air conditioning was broken and the TV remote did not work at all.", ["maintenance"]),
+        ("We could not sleep at all because of loud music and partying in the hallway until 4 AM.", ["noise"]),
+        ("The breakfast buffet was terrible. Cold eggs, stale bread, and the coffee was awful.", ["food"]),
+        ("The wifi was extremely slow and kept dropping every five minutes. Completely unusable.", ["wifi"]),
+        ("They charged my credit card twice and added a hidden resort fee nobody mentioned.", ["billing"]),
+        ("The room was dirty and smelly, the staff was rude, and the wifi didn't work.", ["housekeeping", "staff", "wifi"]),
+        ("Thin walls, could hear everything. The bed was uncomfortable and the shower was leaking.", ["comfort", "maintenance", "noise"]),
+        ("The room was not dirty at all. Everything was perfectly clean.", []),
+        ("The staff was not rude. In fact, they were very friendly and helpful.", []),
+        ("For 300 dollars a night I expected much more. This place was a complete dump.", ["housekeeping"]),
+        ("The hotel has seen better days. Everything felt old and worn out.", ["maintenance"]),
+        ("Roaches everywhere! Worst experience ever!", ["housekeeping"]),
+        ("Bad.", []),
+        ("Our reservation was canceled the day we arrived. The front desk said they were overbooked and offered no help.", ["reservation"]),
+        ("The room was freezing cold because the heater was broken. Couldn't sleep all night.", ["comfort", "maintenance", "noise"]),
+    ]
+
+    ALL_CATS = sorted(kb["categories"].keys())
+
+    test_results = []
+    for text, expected in TEST_SUITE:
+        result = classify_complaint(text, kb)
+        predicted = result["matched_categories"]
+        test_results.append((text, expected, predicted))
+
+    tp_cat = Counter()
+    fp_cat = Counter()
+    fn_cat = Counter()
+    tn_cat = Counter()
+
+    for _, expected, predicted in test_results:
+        exp_set = set(expected)
+        pred_set = set(predicted)
+        for c in ALL_CATS:
+            in_exp = c in exp_set
+            in_pred = c in pred_set
+            if in_exp and in_pred:
+                tp_cat[c] += 1
+            elif not in_exp and in_pred:
+                fp_cat[c] += 1
+            elif in_exp and not in_pred:
+                fn_cat[c] += 1
+            else:
+                tn_cat[c] += 1
+
+    total_tp = sum(tp_cat.values())
+    total_fp = sum(fp_cat.values())
+    total_fn = sum(fn_cat.values())
+
+    micro_precision = total_tp / (total_tp + total_fp) if (total_tp + total_fp) > 0 else 0
+    micro_recall = total_tp / (total_tp + total_fn) if (total_tp + total_fn) > 0 else 0
+    micro_f1 = (2 * micro_precision * micro_recall / (micro_precision + micro_recall)
+                if (micro_precision + micro_recall) > 0 else 0)
+
+    exact_match = sum(1 for _, exp, pred in test_results if set(exp) == set(pred))
+    exact_match_pct = exact_match / len(test_results) * 100
+
+    # Metric explanation
+    with st.expander("Bu metrikler ne anlama geliyor?", expanded=True):
+        st.markdown(
+            "| Metrik | Aciklama |\n"
+            "|---|---|\n"
+            "| **Precision (Kesinlik)** | Sistemin sikayet oldugu tespit ettigi sonuclarin kaci gercekten sikayet? "
+            "Yuksek precision = az **yanlis pozitif** (false positive). |\n"
+            "| **Recall (Duyarlilik)** | Gercek sikayetlerin kaci sistem tarafindan yakalandi? "
+            "Yuksek recall = az **kacirilan sikayet** (false negative). |\n"
+            "| **F1 Skoru** | Precision ve Recall'un **harmonik ortalamasi**. "
+            "Ikisi arasinda denge kurar; tek bir kalite gostergesidir. |\n"
+            "| **Exact Match** | Test cumlesinin **tum beklenen kategorileri** birebir dogru tahmin edildi mi? "
+            "En katı metrik. |"
+        )
+
+    mk = st.columns(4)
+    mk[0].metric("Precision (Kesinlik)", f"%{micro_precision*100:.1f}")
+    mk[1].metric("Recall (Duyarlilik)", f"%{micro_recall*100:.1f}")
+    mk[2].metric("F1 Skoru", f"%{micro_f1*100:.1f}")
+    mk[3].metric("Exact Match", f"%{exact_match_pct:.0f} ({exact_match}/{len(test_results)})")
+
+    st.divider()
+
+    # ── Per-category metrics table ───────────────────────────────
+    st.markdown("**Kategori Bazinda Metrikler**")
+
+    cat_metrics_rows = []
+    for c in ALL_CATS:
+        tp = tp_cat[c]
+        fp = fp_cat[c]
+        fn = fn_cat[c]
+        prec = tp / (tp + fp) if (tp + fp) > 0 else None
+        rec = tp / (tp + fn) if (tp + fn) > 0 else None
+        f1 = (2 * prec * rec / (prec + rec)) if (prec and rec and (prec + rec) > 0) else None
+        cat_metrics_rows.append({
+            "Kategori": f"{tr_icon(c)} {tr_name(c)}",
+            "TP": tp, "FP": fp, "FN": fn,
+            "Precision": f"%{prec*100:.0f}" if prec is not None else "—",
+            "Recall": f"%{rec*100:.0f}" if rec is not None else "—",
+            "F1": f"%{f1*100:.0f}" if f1 is not None else "—",
+        })
+    cat_metrics_df = pd.DataFrame(cat_metrics_rows)
+    st.dataframe(cat_metrics_df, use_container_width=True, hide_index=True)
+
+    st.caption(
+        "**TP** = Dogru Pozitif (gercek sikayet, dogru tahmin) · "
+        "**FP** = Yanlis Pozitif (sikayet degil ama sistem sikayet dedi) · "
+        "**FN** = Yanlis Negatif (gercek sikayet ama sistem kacirdi)"
+    )
+
+    st.divider()
+
+    # ── Confusion Matrix ─────────────────────────────────────────
+    st.markdown("**Confusion Matrix (Hata Matrisi)**")
+    st.markdown(
+        "Asagidaki matris, her kategori icin sistemin **dogru ve yanlis** "
+        "tahminlerini gosterir. Satir = **gercek** (beklenen), Sutun = **tahmin** (sistem)."
+    )
+
+    cm_labels = [tr_name(c) for c in ALL_CATS]
+    n_cats = len(ALL_CATS)
+    cm = [[0] * n_cats for _ in range(n_cats)]
+
+    for _, expected, predicted in test_results:
+        for ec in expected:
+            if ec in ALL_CATS:
+                ei = ALL_CATS.index(ec)
+                if ec in predicted:
+                    cm[ei][ei] += 1
+                else:
+                    pass
+        for pc in predicted:
+            if pc in ALL_CATS and pc not in expected:
+                pi = ALL_CATS.index(pc)
+                for ec in expected:
+                    if ec in ALL_CATS:
+                        ei = ALL_CATS.index(ec)
+                        cm[ei][pi] += 1
+
+    has_activity = [i for i in range(n_cats)
+                    if any(cm[i][j] > 0 for j in range(n_cats))
+                    or any(cm[j][i] > 0 for j in range(n_cats))
+                    or tp_cat[ALL_CATS[i]] > 0]
+    active_cats = [ALL_CATS[i] for i in has_activity]
+    active_labels = [tr_name(c) for c in active_cats]
+    n_active = len(active_cats)
+
+    cm_active = [[0] * n_active for _ in range(n_active)]
+    for ri, oi in enumerate(has_activity):
+        for ci, oj in enumerate(has_activity):
+            cm_active[ri][ci] = cm[oi][oj]
+    for ri, oi in enumerate(has_activity):
+        cm_active[ri][ri] = tp_cat[ALL_CATS[oi]]
+
+    import numpy as np
+    cm_array = np.array(cm_active)
+
+    fig_cm = go.Figure(go.Heatmap(
+        z=cm_array,
+        x=active_labels,
+        y=active_labels,
+        colorscale=[[0, "#f8f9fa"], [0.5, "#74b9ff"], [1, "#0056b3"]],
+        text=cm_array,
+        texttemplate="%{text}",
+        textfont_size=14,
+        hovertemplate="Gercek: %{y}<br>Tahmin: %{x}<br>Sayi: %{z}<extra></extra>",
+        showscale=False,
+    ))
+    fig_cm.update_layout(
+        xaxis_title="Tahmin Edilen Kategori",
+        yaxis_title="Gercek Kategori",
+        height=max(350, n_active * 45 + 120),
+        yaxis=dict(autorange="reversed"),
+        margin=dict(t=10, b=10, l=10),
+    )
+    st.plotly_chart(fig_cm, use_container_width=True)
+
+    st.caption(
+        "Koselerde (diagonal) yuksek degerler iyidir — dogru tahminleri gosterir. "
+        "Kosegenin disindaki degerler **karisimlari** (yanlislari) gosterir."
+    )
+
+    st.divider()
+
+    # ── Test case details ────────────────────────────────────────
+    st.markdown("**Test Paketindeki Tum Sonuclar**")
+
+    for i, (text, expected, predicted) in enumerate(test_results, 1):
+        exp_set = set(expected)
+        pred_set = set(predicted)
+        match = exp_set == pred_set
+        partial = not match and (exp_set & pred_set)
+        if match:
+            icon = "✅"
+        elif partial:
+            icon = "⚠️"
+        else:
+            icon = "❌"
+
+        preview = text[:80] + "..." if len(text) > 80 else text
+        with st.expander(f"{icon} T{i:02d}: {preview}"):
+            st.markdown(f"**Metin:** {text}")
+            exp_display = ", ".join(tr_name(c) for c in expected) or "*(bos — sikayet degil)*"
+            pred_display = ", ".join(tr_name(c) for c in predicted) or "*(bos)*"
+            st.markdown(f"**Beklenen:** {exp_display}")
+            st.markdown(f"**Tahmin:** {pred_display}")
+            if match:
+                st.success("Tam esleme")
+            elif partial:
+                st.warning("Kismi esleme — bazi kategoriler kacirild veya fazladan eklendi")
+            else:
+                st.error("Eslesmedi")
+
 
 # ==================================================================
 # SAYFA: Bilgi Tabani
@@ -681,10 +904,178 @@ elif page == "Bilgi Tabani":
         "terimler ve kurallar asagida listelenmistir."
     )
 
-    kb_t1, kb_t2, kb_t3 = st.tabs(
-        ["Kategoriler & Kurallar", "Nesne Kavramlari", "Sorun Kavramlari"]
-    )
+    kb_t0, kb_t1, kb_t2, kb_t3, kb_t4 = st.tabs([
+        "Sistemin Beyni: Nasil Dusunur?",
+        "Kategoriler & Kurallar",
+        "Nesne Kavramlari",
+        "Sorun Kavramlari",
+        "Akilli Dil Analizi",
+    ])
 
+    # ── TAB 0: Sistemin Beyni ────────────────────────────────────
+    with kb_t0:
+        st.subheader("Siniflandirma Motoru Nasil Calisir?")
+        st.markdown(
+            "Bu bolum, sistemin bir misafir yorumunu **bastan sona** nasil "
+            "isledigini, **kural degerlendirme** ve **guven puanlama** "
+            "mantigi dahil, adim adim aciklar."
+        )
+
+        st.divider()
+        st.markdown("### Adim 1: On Isleme")
+        st.markdown(
+            "Metin once temizlenir: **kucuk harfe** cevrilir, **noktalama** "
+            "kaldirilir, **bosluklar** normalize edilir. Amac: farkli yazim "
+            "bicimlerinin ayni terimi eslestirmesidir."
+        )
+        st.code(
+            '"The Bathroom was FILTHY!!!" → "the bathroom was filthy"',
+            language=None,
+        )
+
+        st.divider()
+        st.markdown("### Adim 2: Kavram Tarama (Concept Scanning)")
+        st.markdown(
+            "Temizlenmis metin uzerinde iki tur terim aranir:\n\n"
+            "- **Nesne terimleri** — misafirin bahsettigi yer, esya veya hizmet  \n"
+            "  *Ornek:* `bathroom`, `staff`, `wifi`, `elevator`\n"
+            "- **Sorun terimleri** — olumsuz durum veya problem ifadesi  \n"
+            "  *Ornek:* `dirty`, `rude`, `broken`, `slow`\n\n"
+            "Her terim, ait oldugu **kavram kumesine** (concept set) kaydedilir. "
+            "Ornegin `bathroom` → `BATHROOM_OBJECTS`, `dirty` → `NEGATIVE_CLEANLINESS`."
+        )
+        st.info(
+            '**Ornek metin:** *"the bathroom was dirty and the staff was rude"*\n\n'
+            "| Bulunan terim | Tur | Kavram Kumesi |\n"
+            "|---|---|---|\n"
+            "| bathroom | Nesne | BATHROOM_OBJECTS |\n"
+            "| staff | Nesne | STAFF_OBJECTS |\n"
+            "| dirty | Sorun | NEGATIVE_CLEANLINESS |\n"
+            "| rude | Sorun | NEGATIVE_BEHAVIOR |"
+        )
+
+        st.divider()
+        st.markdown("### Adim 3: Olumsuzluk Kontrolu (Negation)")
+        st.markdown(
+            'Eger bir sorun teriminin **oncesinde** `not`, `never`, `dont` gibi '
+            "bir olumsuzluk sozcugu varsa, o terim **iptal edilir** ve "
+            "siniflandirmaya dahil edilmez. Boylece yanlis pozitifler onlenir."
+        )
+
+        neg_window = kb["concepts"]["negation_window"]
+        col_neg1, col_neg2 = st.columns(2)
+        with col_neg1:
+            st.error(
+                '**Iptal edilir:**  \n'
+                f'*"The room was **not** dirty"*  \n'
+                f'→ "dirty" olumsuzluk penceresi ({neg_window} kelime) icinde, **iptal**'
+            )
+        with col_neg2:
+            st.success(
+                '**Iptal edilmez:**  \n'
+                '*"I was **not** happy but the room was dirty"*  \n'
+                f'→ "dirty", "not" sozcugunun {neg_window} kelime otesinde, **gecerli**'
+            )
+
+        st.divider()
+        st.markdown("### Adim 4: Kural Degerlendirme (IF-THEN Rules)")
+        st.markdown(
+            "Bulunan nesne ve sorun terimleri, bilgi tabanindaki **kurallara** "
+            "karsi degerlendirilir. Her kural su formatta tanimlanir:"
+        )
+        st.code(
+            "IF  nesne ∈ {ROOM_OBJECTS, BATHROOM_OBJECTS}\n"
+            "AND sorun ∈ {NEGATIVE_CLEANLINESS}\n"
+            "THEN kategori = Temizlik / Kat Hizmetleri",
+            language=None,
+        )
+        st.markdown(
+            "Bir kuralin **calismasi** icin:\n\n"
+            "1. Metinde, kuralin **nesne kumelerinden en az birinde** tanimlanan "
+            "bir terim bulunmali\n"
+            "2. Metinde, kuralin **sorun kumelerinden en az birinde** tanimlanan "
+            "bir terim bulunmali\n"
+            "3. Bu terimlerin **ikisi de** olumsuzluk tarafindan iptal edilmemis olmali\n\n"
+            "Her iki kosul saglandiginda kural **atesler** (fires) ve ilgili "
+            "kategori aktif olur. **Birden fazla kural** ayni anda atesleyebilir "
+            "→ **coklu etiketli** siniflandirma."
+        )
+
+        st.info(
+            '**Ornek:** *"the bathroom was dirty and the staff was rude"*\n\n'
+            "- **R01** calisti: `bathroom` ∈ BATHROOM_OBJECTS + `dirty` ∈ NEGATIVE_CLEANLINESS → **Temizlik**\n"
+            "- **R03** calisti: `staff` ∈ STAFF_OBJECTS + `rude` ∈ NEGATIVE_BEHAVIOR → **Personel Davranisi**\n\n"
+            "Sonuc: Yorum **2 kategoriye** birden atandi."
+        )
+
+        st.divider()
+        st.markdown("### Adim 5: Guven Puani Hesaplama")
+        st.markdown(
+            "Her calisan kural icin bir **guven puani** hesaplanir. "
+            "Bu puan, siniflandirmanin ne kadar **emin** oldugunu gosterir."
+        )
+
+        st.markdown("**Formul:**")
+        st.latex(
+            r"\text{Ham Puan} = (\text{Eslesen nesne sayisi} + \text{Eslesen sorun sayisi}) "
+            r"\times \text{Kural onceligi} + \text{Siddet belirteci sayisi} \times 2"
+        )
+        st.latex(
+            r"\text{Guven Puani} = \min\!\left(\frac{\text{Ham Puan}}{30},\; 1.0\right)"
+        )
+
+        st.markdown(
+            "**Kural onceligi (priority):** Her kural 1-10 arasi bir oncelik degerine "
+            "sahiptir. Belirgin, keskin kurallar (orn. oda + kirlilik) **10** oncelik alir."
+        )
+        st.markdown(
+            '**Siddet belirtecleri (amplifiers):** *"worst ever"*, *"never again"*, '
+            '*"nightmare"* gibi ifadeler metinde bulunursa ham puana **+2** eklenir '
+            "(her biri icin)."
+        )
+
+        st.markdown("**Guven seviyeleri:**")
+        lev1, lev2, lev3 = st.columns(3)
+        lev1.success("**HIGH** (Yuksek)  \nPuan >= 0.60")
+        lev2.warning("**MEDIUM** (Orta)  \nPuan 0.30 - 0.59")
+        lev3.error("**LOW** (Dusuk)  \nPuan < 0.30")
+
+        st.divider()
+        st.markdown("### Canli Hesaplama Ornegi")
+
+        ex_mild = '*"The room was dirty"*'
+        ex_severe = '*"The room was filthy and disgusting. Stains on the sheets, mold in the shower. Absolute nightmare."*'
+
+        ex1, ex2 = st.columns(2)
+        with ex1:
+            st.markdown(f"**Hafif sikayet:** {ex_mild}")
+            st.markdown(
+                "- Nesne: `room` (1 adet)\n"
+                "- Sorun: `dirty` (1 adet)\n"
+                "- Siddet belirteci: yok\n"
+                "- Ham puan: (1+1) × 10 + 0 = **20**\n"
+                "- Guven: 20/30 = **%66.7** → HIGH"
+            )
+        with ex2:
+            st.markdown(f"**Agir sikayet:** {ex_severe}")
+            st.markdown(
+                "- Nesne: `room`, `sheets`, `shower` (3 adet)\n"
+                "- Sorun: `filthy`, `disgusting`, `stains`, `mold` (4 adet)\n"
+                "- Siddet belirteci: `nightmare` (1 adet)\n"
+                "- Ham puan: (3+4) × 10 + 1×2 = **72**\n"
+                "- Guven: min(72/30, 1.0) = **%100** → HIGH"
+            )
+
+        st.divider()
+        st.markdown("### Adim 6: Sonuc Ciktisi")
+        st.markdown(
+            "Son adimda, en yuksek guven puanina sahip kategori **ana kategori** "
+            "olarak secilir. Tum calisan kurallar, eslesen terimler ve "
+            "aciklamalar da sonuca dahil edilir. Bu sayede **her karar "
+            "tamamen izlenebilir ve aciklanabilir** olur."
+        )
+
+    # ── TAB 1: Kategoriler & Kurallar ────────────────────────────
     with kb_t1:
         st.subheader("Sikayet Kategorileri")
         for cid, cat in kb["categories"].items():
@@ -699,6 +1090,7 @@ elif page == "Bilgi Tabani":
                             f"{r['description']}"
                         )
 
+    # ── TAB 2: Nesne Kavramlari ──────────────────────────────────
     with kb_t2:
         st.subheader("Nesne Kavram Kumeleri")
         st.caption(
@@ -709,6 +1101,7 @@ elif page == "Bilgi Tabani":
             with st.expander(f"{name} ({len(terms)} terim)"):
                 st.write(", ".join(sorted(terms)))
 
+    # ── TAB 3: Sorun Kavramlari ──────────────────────────────────
     with kb_t3:
         st.subheader("Sorun Kavram Kumeleri")
         st.caption(
@@ -719,7 +1112,7 @@ elif page == "Bilgi Tabani":
             with st.expander(f"{name} ({len(terms)} terim)"):
                 st.write(", ".join(sorted(terms)))
 
-    kb_t4 = st.tabs(["Akilli Dil Analizi Mekanizmasi"])[0]
+    # ── TAB 4: Akilli Dil Analizi ────────────────────────────────
     with kb_t4:
         st.markdown(
             "Sistem sadece anahtar kelime aramaz — metni **anlamli sekilde** "
@@ -735,7 +1128,7 @@ elif page == "Bilgi Tabani":
         st.info(
             '**Ornek:** *"The room was dirty"* → normal sikayet.  \n'
             '*"The room was dirty, **worst ever**, **never again**"* '
-            "→ siddet belirtecleri guven puanini arttirir."
+            "→ siddet belirtecleri guven puanini arttirir (+2 puan / belirtec)."
         )
         amp_sorted = sorted(kb["concepts"]["amplifiers"])
         cols_amp = st.columns(4)
