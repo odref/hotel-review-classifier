@@ -15,6 +15,7 @@ import plotly.express as px
 import streamlit as st
 
 from classifier import load_knowledge_base, classify_complaint
+from test_suite import TEST_SUITE
 
 # ------------------------------------------------------------------
 st.set_page_config(
@@ -683,26 +684,6 @@ elif page == "Sistem Paneli":
         "karsi hesaplanmistir. Her test cumlesinin beklenen kategorisi "
         "onceden belirlenmistir; sistemin tahminleri bu beklentilerle karsilastirilir."
     )
-
-    TEST_SUITE = [
-        ("The bathroom was absolutely filthy. There was mold in the shower and hair on the towels.", ["housekeeping"]),
-        ("The front desk staff was incredibly rude and refused to help us with our problem.", ["staff"]),
-        ("The air conditioning was broken and the TV remote did not work at all.", ["maintenance"]),
-        ("We could not sleep at all because of loud music and partying in the hallway until 4 AM.", ["noise"]),
-        ("The breakfast buffet was terrible. Cold eggs, stale bread, and the coffee was awful.", ["food"]),
-        ("The wifi was extremely slow and kept dropping every five minutes. Completely unusable.", ["wifi"]),
-        ("They charged my credit card twice and added a hidden resort fee nobody mentioned.", ["billing"]),
-        ("The room was dirty and smelly, the staff was rude, and the wifi didn't work.", ["housekeeping", "staff", "wifi"]),
-        ("Thin walls, could hear everything. The bed was uncomfortable and the shower was leaking.", ["comfort", "maintenance", "noise"]),
-        ("The room was not dirty at all. Everything was perfectly clean.", []),
-        ("The staff was not rude. In fact, they were very friendly and helpful.", []),
-        ("For 300 dollars a night I expected much more. This place was a complete dump.", ["housekeeping"]),
-        ("The hotel has seen better days. Everything felt old and worn out.", ["maintenance"]),
-        ("Roaches everywhere! Worst experience ever!", ["housekeeping"]),
-        ("Bad.", []),
-        ("Our reservation was canceled the day we arrived. The front desk said they were overbooked and offered no help.", ["reservation"]),
-        ("The room was freezing cold because the heater was broken. Couldn't sleep all night.", ["comfort", "maintenance", "noise"]),
-    ]
 
     ALL_CATS = sorted(kb["categories"].keys())
 
