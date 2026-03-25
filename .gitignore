@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.DS_Store
+Datafiniti_Hotel_Reviews.csv
+Datafiniti_Hotel_Reviews_Jun19.csv
+7282_1.csv
