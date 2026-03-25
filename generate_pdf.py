@@ -171,7 +171,10 @@ pdf.section_title(1, "Proje Tanimi")
 pdf.body(
     "Bu sistem, otel misafirlerinin Ingilizce yorum ve sikayetlerini otomatik olarak "
     "analiz ederek 9 farkli sikayet kategorisine siniflandiran bir kural tabanli "
-    "yapay zeka motorudur."
+    "yapay zeka motorudur.\n\n"
+    "Veri seti olarak Kaggle uzerindeki Datafiniti Hotel Reviews veri seti kullanilmistir "
+    "(10.000 otel yorumu).\n"
+    "Kaynak: https://www.kaggle.com/datasets/datafiniti/hotel-reviews/data?select=7282_1.csv"
 )
 pdf.body(
     "Makine ogrenimi veya API kullanmaz. Tamamen bilgi tabani ve IF-THEN kurallari ile "
@@ -357,8 +360,9 @@ single = (v2["num_categories"] == 1).sum()
 multi = (v2["num_categories"] > 1).sum()
 
 pdf.body(
-    f"Sistem, Datafiniti Hotel Reviews veri setinden turetilmis {total} sikayet "
-    f"yorumu uzerinde test edilmistir."
+    f"Sistem, Kaggle uzerindeki Datafiniti Hotel Reviews veri setinden turetilmis "
+    f"{total} sikayet yorumu uzerinde test edilmistir.\n\n"
+    "Kaynak: https://www.kaggle.com/datasets/datafiniti/hotel-reviews/data?select=7282_1.csv"
 )
 pdf.bold_body("Genel Istatistikler:")
 pdf.body(

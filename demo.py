@@ -124,6 +124,10 @@ if page == "Proje Tanitimi":
     olarak analiz ederek **9 farkli sikayet kategorisine** siniflandiran bir
     **kural tabanli yapay zeka** motorudur.
 
+    Veri seti olarak Kaggle uzerindeki
+    [Datafiniti Hotel Reviews](https://www.kaggle.com/datasets/datafiniti/hotel-reviews/data?select=7282_1.csv)
+    veri seti kullanilmistir (10.000 otel yorumu).
+
     Makine ogrenimi veya API kullanmaz — tamamen **bilgi tabani ve
     IF-THEN kurallari** ile calisir. Bu sayede:
 
@@ -1205,7 +1209,11 @@ elif page == "Bilgi Tabani":
 # ==================================================================
 elif page == "Veri Seti Gezgini":
     st.header("📋 Veri Seti Gezgini")
-    st.markdown("Siniflandirilmis sikayet veri setini (v2) inceleyin.")
+    st.markdown(
+        "Siniflandirilmis sikayet veri setini inceleyin. "
+        "Kaynak: [Datafiniti Hotel Reviews — Kaggle]"
+        "(https://www.kaggle.com/datasets/datafiniti/hotel-reviews/data?select=7282_1.csv)"
+    )
 
     fc1, fc2 = st.columns(2)
     with fc1:
