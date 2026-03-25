@@ -77,7 +77,7 @@ class PDF(FPDF):
         self.set_y(-15)
         self.set_font("arial", "I", 8)
         self.set_text_color(150, 150, 150)
-        self.cell(0, 10, "Doruk Rusvenli - Bilgi Tabanli Sistemler", align="C")
+        self.cell(0, 10, "Doruk Rusvenli - Aqua Fantasy Aquapark Hotel & Spa Demo", align="C")
 
     def title_page(self):
         self.add_page()
@@ -92,9 +92,8 @@ class PDF(FPDF):
         self.ln(20)
         self.set_font("arial", "", 12)
         self.set_text_color(60, 60, 60)
+        self.cell(0, 8, "Aqua Fantasy Aquapark Hotel & Spa icin hazirlanmistir", align="C", new_x="LMARGIN", new_y="NEXT")
         self.cell(0, 8, "Hazirlayan: Doruk Rusvenli", align="C", new_x="LMARGIN", new_y="NEXT")
-        self.cell(0, 8, "Ders: Bilgi Tabanli Sistemler", align="C", new_x="LMARGIN", new_y="NEXT")
-        self.cell(0, 8, "Demo: Aqua Fantasy Aquapark Hotel & Spa", align="C", new_x="LMARGIN", new_y="NEXT")
         self.ln(30)
         self.set_draw_color(13, 110, 253)
         self.set_line_width(0.5)
@@ -471,27 +470,39 @@ pdf.body(
 # 6. Test Suite Details
 pdf.add_page()
 pdf.sub_title("Test Paketi Detaylari")
+
+widths_test = [8, 82, 50, 50]
+pdf.table_header(widths_test, ["#", "Metin", "Beklenen", "Tahmin"])
 for i, (text, expected, predicted) in enumerate(test_results_data, 1):
     exp_set = set(expected)
     pred_set = set(predicted)
     if exp_set == pred_set:
-        status = "BASARILI"
+        status_mark = "+"
     elif exp_set & pred_set:
-        status = "KISMI"
+        status_mark = "~"
     else:
-        status = "BASARISIZ"
+        status_mark = "-"
 
-    pdf.set_font("arial", "B", 9)
-    pdf.cell(0, 5, f"T{i:02d} [{status}]", new_x="LMARGIN", new_y="NEXT")
-    pdf.set_font("arial", "", 9)
+    text_short = text[:55] + "..." if len(text) > 55 else text
+    exp_str = ", ".join(CATEGORY_TR.get(c, c)[:18] for c in expected) or "(bos)"
+    pred_str = ", ".join(CATEGORY_TR.get(c, c)[:18] for c in predicted) or "(bos)"
 
-    text_short = text[:120] + "..." if len(text) > 120 else text
-    pdf.multi_cell(0, 5, f"  Metin: {text_short}")
-    exp_str = ", ".join(CATEGORY_TR.get(c, c) for c in expected) or "(bos - sikayet degil)"
-    pred_str = ", ".join(CATEGORY_TR.get(c, c) for c in predicted) or "(bos)"
-    pdf.cell(0, 5, f"  Beklenen: {exp_str}", new_x="LMARGIN", new_y="NEXT")
-    pdf.cell(0, 5, f"  Tahmin:   {pred_str}", new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(3)
+    pdf.set_font("arial", "", 8)
+    row_h = 5
+    if pdf.get_y() > 265:
+        pdf.add_page()
+        pdf.table_header(widths_test, ["#", "Metin", "Beklenen", "Tahmin"])
+    fill = (i % 2 == 0)
+    if fill:
+        pdf.set_fill_color(245, 248, 255)
+    pdf.cell(widths_test[0], row_h, f"{status_mark}{i}", border=1, fill=fill, align="C")
+    pdf.cell(widths_test[1], row_h, text_short, border=1, fill=fill)
+    pdf.cell(widths_test[2], row_h, exp_str, border=1, fill=fill)
+    pdf.cell(widths_test[3], row_h, pred_str, border=1, fill=fill)
+    pdf.ln()
+
+pdf.ln(2)
+pdf.body("+ = Tam esleme  |  ~ = Kismi esleme  |  - = Eslesmedi")
 
 # 7. Strengths & Limitations
 pdf.add_page()

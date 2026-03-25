@@ -1,6 +1,6 @@
 """
 Aqua Fantasy Aquapark Hotel & Spa — Ozel Demo
-Bilgi Tabanli Sistemler: Kural Tabanli Otel Sikayet Siniflandirma Motoru
+Aqua Fantasy Aquapark Hotel & Spa — Ozel Sikayet Siniflandirma Demo
 
 Calistirma:  streamlit run demo.py
 """
@@ -101,9 +101,9 @@ with st.sidebar:
     st.divider()
     st.markdown(
         "**Hazirlayan:** Doruk Rusvenli  \n"
-        "**Ders:** Bilgi Tabanli Sistemler  \n"
         "**Demo:** Aqua Fantasy Aquapark  \n"
-        "Hotel & Spa"
+        "Hotel & Spa  \n"
+        "**Hazirlayan:** Doruk Rusvenli"
     )
 
 
