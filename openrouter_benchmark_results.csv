@@ -1,0 +1,101 @@
+row_id,review,expected_labels,rule_labels,rule_confidence,llm_labels,llm_rationale,hybrid_labels
+0,A 4-star should have a superior overall quality.,other,other,0.0,other,The review expresses a general dissatisfaction with quality but does not specify a particular complaint category.,other
+1,The receptionist was bad.,"reservation,staff",other,0.0,staff,The complaint is about the receptionist's behavior.,staff
+2,The hotel is very noisy.,noise,noise,0.6,noise,The review specifically mentions that the hotel is very noisy.,noise
+3,The hair dryer did not work and zack you got a new hair-dryer straight away.,"housekeeping,maintenance","housekeeping,maintenance",0.45,"maintenance,staff",The hair dryer did not work (maintenance issue) and staff provided a new one immediately.,"maintenance,staff"
+4,For these money I would expect something much better but I believe not in Copenhagen.,billing,other,0.0,other,The review expresses dissatisfaction with value for money but does not specify a particular complaint category.,other
+5,Very bad breakfast.,food,food,0.667,food,The review specifically mentions a complaint about breakfast.,food
+6,Poor cleaning service and not very functional room.,"comfort,housekeeping","reservation,staff",0.667,"comfort,housekeeping","The review mentions poor cleaning service indicating a housekeeping issue and describes the room as not very functional, which relates to comfort.","comfort,housekeeping"
+7,Bad smell in the hallways.,housekeeping,housekeeping,0.45,other,The complaint does not fit into any of the specified categories.,other
+8,The floors looked dirty in the room.,housekeeping,housekeeping,0.667,housekeeping,"The review mentions dirty floors in the room, indicating a housekeeping issue.",housekeeping
+9,"They don't release the blocked money immediately after your stay, but they keep it blocked maximum amount of time allowed by your card company (this can be weeks or even months).",reservation,maintenance,0.45,billing,The review discusses issues related to the release of blocked funds after the stay.,billing
+10,Rooms would require some re-decoration and a proper cleaning.,"comfort,housekeeping",other,0.0,"housekeeping,maintenance",The review mentions the need for proper cleaning and re-decoration of the rooms.,"housekeeping,maintenance"
+11,There was a bale of hair wandering around the room.,"comfort,housekeeping",housekeeping,0.45,housekeeping,The presence of hair in the room indicates a cleaning issue.,housekeeping
+12,There was no breakfast available on site due to renovations.,food,other,0.0,food,breakfast was not available due to renovations,food
+13,The beautiful photo does not show the black mould at the bottom of the illuminated photograph which I stupidly thought was a view from a window.,other,comfort,0.45,maintenance,"The review mentions black mould, indicating a maintenance issue.",maintenance
+14,Shower didn’t drain well.,housekeeping,other,0.0,maintenance,"The issue pertains to the shower drainage, which falls under maintenance.",maintenance
+15,The cleaning is not adequate.,housekeeping,other,0.0,housekeeping,The review mentions inadequate cleaning.,housekeeping
+16,The cleaning was so bad.,housekeeping,other,0.0,housekeeping,The review mentions poor cleaning.,housekeeping
+17,Roof and pool closed early in evening.,other,other,0.0,other,The complaint does not fit into the specified categories.,other
+18,"The access of the building makes an impression far to be favourable, even if not in the responsibility of the Staff.",other,other,0.0,other,The review does not fit into any specific complaint category.,other
+19,Windows had mold infestation.,"comfort,housekeeping",other,0.0,maintenance,The presence of mold indicates a maintenance issue with the windows.,maintenance
+20,There was no phone connection anywhere in the room.,comfort,other,0.0,maintenance,"The review mentions a lack of phone connection, indicating a maintenance issue.",maintenance
+21,A bit dirty on the corridor and room.,"comfort,housekeeping","housekeeping,maintenance",0.667,housekeeping,"The review mentions that the corridor and room were a bit dirty, indicating a housekeeping issue.",housekeeping
+22,Some devices were of older origin.,other,other,0.0,maintenance,"The review mentions older devices, indicating a maintenance issue.",maintenance
+23,In the room there was a smell a bit too strong.,comfort,housekeeping,0.667,comfort,The strong smell in the room affects the comfort of the stay.,comfort
+24,Shower water took a long time to get warm / hot.,housekeeping,comfort,0.533,maintenance,"The issue pertains to the shower water temperature, indicating a maintenance problem.",maintenance
+25,The on site parking got quite crowded at times.,billing,other,0.0,other,"The review mentions parking issues, which do not fit into the specified categories.",other
+26,"Water pressure in the shower was way too low, couldn't wash my long hair.",housekeeping,housekeeping,0.45,maintenance,low water pressure in the shower,maintenance
+27,Parking spaces had to be paid for with 6 € per night.,billing,billing,0.45,billing,The review mentions a charge for parking spaces.,billing
+28,The shower glass door was broken/rusted & water leaked everywhere.,housekeeping,maintenance,0.8,maintenance,"The review mentions a broken and rusted shower glass door, indicating a maintenance issue.",maintenance
+29,The neighborhood is not the best.,other,other,0.0,other,The review does not pertain to any specific hotel service or issue.,other
+30,"Mattress moves when sleeping, not fixed, bed is a bit small for tall people.",comfort,comfort,0.533,comfort,The mattress is not stable and the bed size is inadequate for tall people.,comfort
+31,The AC did not work.,maintenance,maintenance,0.667,maintenance,The AC did not work.,maintenance
+32,Breakfast terrace not very warm and poorly decorated.,food,other,0.0,"food,other","The review mentions breakfast, which relates to food, and the decoration issue does not fit other categories.","food,other"
+33,No safety strip on the steps.,other,other,0.0,maintenance,"The review mentions a safety issue with the steps, which falls under maintenance.",maintenance
+34,Cleaning could be a little better.,housekeeping,other,0.0,housekeeping,The review mentions that cleaning could be improved.,housekeeping
+35,The hotel and room are a little tired.,comfort,other,0.0,maintenance,"The hotel and room are described as a little tired, indicating a need for upkeep.",maintenance
+36,Cold room without charm in uninteresting neighborhood (if only close to the train station).,comfort,other,0.0,"comfort,other","The room was cold and lacked charm, indicating discomfort, and the neighborhood was uninteresting, which doesn't fit other categories.","comfort,other"
+37,Tv did not broadcast all channels.,maintenance,other,0.0,maintenance,"The issue pertains to the functionality of the TV, which falls under maintenance.",maintenance
+38,Small single room.,comfort,comfort,0.533,comfort,"The review mentions the room size, which relates to comfort.",comfort
+39,The beds had wheels on so everytime you moved the bed would too which would wake up my partner.,comfort,comfort,0.45,"comfort,noise","The bed's movement caused discomfort and noise, waking up the partner.","comfort,noise"
+40,You can literally hear people talking on the street.,noise,other,0.0,noise,The review mentions being able to hear people talking on the street.,noise
+41,The room was ascetic and small.,comfort,comfort,0.533,comfort,"The room was described as ascetic and small, indicating discomfort.",comfort
+42,The dinner at the hotel  a bit too high.,food,"billing,food",0.8,food,"The review mentions the dinner being too high, indicating a complaint about food pricing.","billing,food"
+43,Faulty air conditioning system.,"comfort,maintenance",maintenance,1.0,maintenance,"The review mentions a faulty air conditioning system, which falls under maintenance issues.",maintenance
+44,Parking too expensive.,billing,billing,0.45,other,The complaint about parking fees does not fit into the specified categories.,other
+45,Offering bath products of poor quality.,"housekeeping,maintenance",other,0.0,other,The complaint does not fit into any of the specified categories.,other
+46,You could only use the pool for two hours a day.,other,other,0.0,other,The complaint does not fit into any specific category related to hotel services.,other
+47,There was no intstructions send how to get to the building.,other,other,0.0,other,"The complaint is about lack of instructions for accessing the building, which does not fit into the specified categories.",other
+48,Extrem small room.,comfort,comfort,0.8,comfort,"The review mentions an extremely small room, which relates to comfort.",comfort
+49,"The sheet rests directly on the mattress, no mattress cover, we were itchy during the night.",comfort,comfort,0.45,"comfort,housekeeping",The lack of a mattress cover caused discomfort and itchiness during the night.,"comfort,housekeeping"
+50,Kitchen wasn’t equipped.,maintenance,other,0.0,food,The kitchen not being equipped relates to food preparation and availability.,food
+51,Having to pay extra for parking and breakfast.,"billing,food",other,0.0,"billing,food",The review mentions extra charges for parking (billing) and breakfast (food).,"billing,food"
+52,The bathroom was no bathtub.,housekeeping,other,0.0,comfort,The absence of a bathtub affects the comfort of the bathroom experience.,comfort
+53,Bathroom was pretty small and taking a shower was not comfortable.,"comfort,housekeeping",comfort,1.0,comfort,The review mentions discomfort while taking a shower due to the small bathroom.,comfort
+54,Still bottled water wasn't available at the shop and upon request no other arrangements were made or alternatives available.,maintenance,other,0.0,other,"The complaint is about the unavailability of bottled water and lack of alternatives, which does not fit into the specified categories.",other
+55,"Lacking a wardrobe, it has only a few hangers on a bar at the entrance to the hall.",maintenance,other,0.0,comfort,The lack of a wardrobe affects the comfort of the stay.,comfort
+56,"Room was a little tired, fan in bathroom didn't work, we reported but no one looked at, room very hot no temperature control.","comfort,housekeeping","comfort,maintenance",1.0,"comfort,maintenance",Issues with the bathroom fan not working and lack of temperature control in the room indicate maintenance problems and discomfort.,"comfort,maintenance"
+57,I had to clean the yellow and black traces of the inside of the shower with the means I had.,housekeeping,other,0.0,housekeeping,"The review mentions having to clean the shower, indicating a housekeeping issue.",housekeeping
+58,I wish it wasn’t there because Napoli was dirty and full of rude people very rude the worst place I visit in all Italy.,other,housekeeping,0.733,other,"The review expresses dissatisfaction with the location and people, not specific to hotel services.",other
+59,A bed  was a bit too small for an adult.,comfort,comfort,0.8,comfort,"The review mentions the bed size, which relates to comfort.",comfort
+60,I didn't like the area very much where the hotel is located.,other,other,0.0,other,"The complaint is about the location, which does not fit into the specified categories.",other
+61,Walk-in shower and old toilet seat to replace.,housekeeping,other,0.0,maintenance,"The review mentions the need to replace an old toilet seat, indicating a maintenance issue.",maintenance
+62,Very small room and uncomfortable bathroom.,"comfort,housekeeping",comfort,1.0,comfort,The review mentions a very small room and an uncomfortable bathroom.,comfort
+63,It is old historical building which need some refreshment.,other,other,0.0,maintenance,The review mentions the need for refreshment of the old building.,maintenance
+64,Breakfast should be better.,food,other,0.0,food,"The review mentions that breakfast should be better, indicating a complaint about food quality.",food
+65,Also not very well cleaned.,housekeeping,other,0.0,housekeeping,The review mentions that the cleanliness was not satisfactory.,housekeeping
+66,Wi-Fi is terrible.,wifi,wifi,0.733,wifi,The review specifically mentions issues with Wi-Fi.,wifi
+67,"The hotels' hot water is inconsistent, and the first morning, there was no hot water and no communication from management.","housekeeping,maintenance,staff",maintenance,0.667,"maintenance,staff","The review mentions inconsistent hot water, indicating a maintenance issue, and lack of communication from management, indicating a staff issue.","maintenance,staff"
+68,Restaurant didn't have a diverse menu to choose from.,food,other,0.0,food,The complaint is about the lack of diversity in the restaurant menu.,food
+69,Parking spaces in front of the hotel are only accessible via a high curb (car has set up).,billing,other,0.0,other,"The complaint is about parking accessibility, which does not fit into the provided categories.",other
+70,The cleaning (terrace) was never done.,housekeeping,other,0.0,housekeeping,The review mentions that cleaning was not done.,housekeeping
+71,Impossible to sleep before 02:00.,noise,other,0.0,noise,"The review mentions difficulty sleeping, indicating a noise issue.",noise
+72,Several hotel guests had problems with the staff too.,staff,other,0.0,staff,The review mentions problems with the staff.,staff
+73,"Also, the rooms are right over the pool and it is VERY LOUD all day long.","comfort,noise",noise,0.6,noise,The review mentions that the rooms are very loud due to their proximity to the pool.,noise
+74,"Bad height of building, lack of facilities.",maintenance,other,0.0,other,"The review mentions building height and lack of facilities, which do not fit into the specified categories.",other
+75,Noisier environment due to construction works in the neighborhood.,noise,noise,0.9,noise,The review mentions a noisier environment due to construction works.,noise
+76,"However, it wasn't so bad but was something I didn't like.",other,other,0.0,other,The review does not specify any particular complaint category.,other
+77,Yet the bathroom sliding door is stuck.,housekeeping,maintenance,0.8,maintenance,"The review mentions a stuck bathroom sliding door, indicating a maintenance issue.",maintenance
+78,"No even little fridge in the room, so we could not store the things we were bringing.",maintenance,other,0.0,"comfort,other",Lack of a fridge affects comfort and convenience.,"comfort,other"
+79,No restaurants or shops nearby.,food,other,0.0,other,"The review mentions a lack of nearby restaurants or shops, which does not fit into the specified categories.",other
+80,"Worn down the building, which would be OK if the staff was friendly but there is not customer care at all.",staff,other,0.0,"maintenance,staff","The building is described as worn down, indicating a maintenance issue, and the lack of customer care points to a problem with staff.","maintenance,staff"
+81,Dirty walls.,housekeeping,housekeeping,0.667,housekeeping,"The review mentions dirty walls, indicating a cleanliness issue.",housekeeping
+82,Small old TV.,maintenance,"comfort,maintenance",0.533,maintenance,"The complaint is about the condition of the TV, which falls under maintenance issues.",maintenance
+83,With a lack of hot water.,housekeeping,other,0.0,maintenance,"The review mentions a lack of hot water, which pertains to maintenance issues.",maintenance
+84,Shower wasn’t hot all the time.,housekeeping,other,0.0,maintenance,The issue pertains to the shower not providing consistent hot water.,maintenance
+85,High traffic noise at peak times.,noise,noise,1.0,noise,The review mentions high traffic noise.,noise
+86,With so much noise we could not rest.,noise,noise,0.6,noise,The review mentions excessive noise preventing rest.,noise
+87,The TV didn't work.,maintenance,maintenance,0.667,maintenance,The TV not working indicates a maintenance issue.,maintenance
+88,Area was not walking friendly.,other,other,0.0,other,The complaint does not fit into any of the specified categories.,other
+89,"The hotel was just a little too far from all the attractions , beaches and restaurants and made travel expensive.",billing,billing,0.533,other,"The complaint is about the location being far from attractions, which does not fit into the specified categories.",other
+90,Fixing a shower in between sink and wc is not called a bathroom.,housekeeping,other,0.0,maintenance,"The review mentions a problem with the bathroom setup, indicating a maintenance issue.",maintenance
+91,The single room had hardly any storage space.,"comfort,maintenance",comfort,0.45,comfort,lack of storage space affects comfort,comfort
+92,Baby crying next door all night.,"comfort,noise",other,0.0,noise,"The review mentions a baby crying, which indicates a noise issue.",noise
+93,"I can't believe it when I ask for assistance about the Wifi connection, the receptionist keep asking me to bring my laptop to the reception.","staff,wifi",reservation,0.45,"staff,wifi",The complaint is about the Wifi connection and the receptionist's inadequate assistance.,"staff,wifi"
+94,"The toilet was dirty, the room was really cold, we request at the reception if they could turn on the heater in the room and that didn’t happen, it was our wedding so it was annoying to have to dress and get ready for the wedding in that cold room.","comfort,housekeeping,reservation","housekeeping,reservation",1.0,"comfort,housekeeping,maintenance","The toilet was dirty (housekeeping), the room was really cold (comfort), and the heater request was not fulfilled (maintenance).","housekeeping,reservation"
+95,Restaurant and lounge are chronically understaffed.,food,other,0.0,staff,"The review mentions that the restaurant and lounge are understaffed, indicating a complaint about staff availability.",staff
+96,The hotel looks and feels bit old.,other,maintenance,0.533,"comfort,maintenance","The review mentions that the hotel looks and feels old, indicating issues with maintenance and overall comfort.","comfort,maintenance"
+97,Location is little far from city centre.,other,other,0.0,other,The review mentions location but does not fit into any specific complaint category.,other
+98,Breakfast could be improved a lot with variety of bread.,food,other,0.0,food,The review mentions the need for improvement in breakfast variety.,food
+99,"Check-in at another facility, disorganized staff.","reservation,staff","reservation,staff",0.8,staff,disorganized staff during check-in,"reservation,staff"

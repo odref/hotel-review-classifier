@@ -199,6 +199,27 @@ def classify_complaint(text: str, kb: dict) -> dict:
             f"conf={confidence:.2f}]"
         )
 
+    # --- Optional regex fallback patterns ---
+    # These patterns improve recall on short aspect-style reviews such as
+    # "too expensive", "lift not working", or "long queue at check-in".
+    for pattern_rule in kb.get("fallback_patterns", []):
+        patterns = pattern_rule.get("patterns", [])
+        if not any(re.search(pattern, clean) for pattern in patterns):
+            continue
+
+        cat = pattern_rule["category"]
+        confidence = pattern_rule.get("confidence", 0.45)
+        if cat not in category_scores or confidence > category_scores[cat]:
+            category_scores[cat] = round(confidence, 3)
+
+        rule_id = pattern_rule["id"]
+        if rule_id not in fired_rules:
+            fired_rules.append(rule_id)
+        rule_explanations.append(
+            f"{rule_id}: {pattern_rule['description']}  "
+            f"[regex fallback, conf={confidence:.2f}]"
+        )
+
     # --- Deduplicate matched concepts ---
     all_matched_objects = list(set(all_matched_objects))
     all_matched_issues = list(set(all_matched_issues))

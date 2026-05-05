@@ -1,438 +1,376 @@
-"""
-Aqua Fantasy Aquapark Hotel & Spa — Ozel Demo
-Aqua Fantasy Aquapark Hotel & Spa — Ozel Sikayet Siniflandirma Demo
+"""Academic Streamlit demo for hotel complaint classification."""
 
-Calistirma:  streamlit run demo.py
-"""
-
-import json
 from collections import Counter
 from pathlib import Path
+import ast
 
 import pandas as pd
-import plotly.graph_objects as go
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
-from classifier import load_knowledge_base, classify_complaint
-from test_suite import TEST_SUITE
+from classifier import classify_complaint, load_knowledge_base
+from test_suite_500 import TEST_SUITE
 
-# ------------------------------------------------------------------
 st.set_page_config(
-    page_title="Otel Sikayet Siniflandirma Sistemi — Demo",
+    page_title="Hotel Complaint Classification System",
     page_icon="🏨",
     layout="wide",
     initial_sidebar_state="expanded",
 )
-# ------------------------------------------------------------------
 
 ROOT = Path(__file__).parent
 
-CATEGORY_TR = {
-    "housekeeping": ("Temizlik / Kat Hizmetleri", "🧹"),
-    "maintenance":  ("Bakim / Teknik Ariza",       "🔧"),
-    "staff":        ("Personel Davranisi",          "👤"),
-    "noise":        ("Gurultu",                     "🔊"),
-    "comfort":      ("Oda Konforu",                 "🛏️"),
-    "billing":      ("Fatura / Fiyatlandirma",      "💳"),
-    "food":         ("Yiyecek & Icecek",            "🍳"),
-    "wifi":         ("Wi-Fi / Internet",            "📶"),
-    "reservation":  ("Rezervasyon / Giris Islemi",  "📋"),
-    "other":        ("Diger / Siniflandirilamadi",   "❓"),
+CATEGORY_META = {
+    "housekeeping": ("Housekeeping", "🧹"),
+    "maintenance": ("Maintenance", "🔧"),
+    "staff": ("Staff Behavior", "👤"),
+    "noise": ("Noise", "🔊"),
+    "comfort": ("Room Comfort", "🛏"),
+    "billing": ("Billing", "💳"),
+    "food": ("Food and Beverage", "🍳"),
+    "wifi": ("Wi-Fi", "📶"),
+    "reservation": ("Reservation", "📋"),
+    "other": ("Other", "❓"),
 }
 
 CATEGORY_COLORS = {
-    "housekeeping": "#dc3545", "maintenance": "#fd7e14",
-    "staff": "#ffc107", "noise": "#20c997", "comfort": "#0dcaf0",
-    "billing": "#6f42c1", "food": "#d63384", "wifi": "#198754",
-    "reservation": "#0d6efd", "other": "#adb5bd",
+    "housekeeping": "#dc3545",
+    "maintenance": "#fd7e14",
+    "staff": "#ffc107",
+    "noise": "#20c997",
+    "comfort": "#0dcaf0",
+    "billing": "#6f42c1",
+    "food": "#d63384",
+    "wifi": "#198754",
+    "reservation": "#0d6efd",
+    "other": "#adb5bd",
 }
 
 
 @st.cache_data
 def load_data():
     kb = load_knowledge_base(str(ROOT / "improved_knowledge_base.json"))
-    v2 = pd.read_csv(ROOT / "classified_complaints_v2.csv")
-    return kb, v2
+    df = pd.read_csv(ROOT / "classified_complaints_v2.csv")
+    return kb, df
 
 
 kb, v2_df = load_data()
 
 
-def tr_name(cat_id):
-    return CATEGORY_TR.get(cat_id, ("Diger", "❓"))[0]
+def category_name(cat_id):
+    return CATEGORY_META.get(cat_id, ("Other", "❓"))[0]
 
 
-def tr_icon(cat_id):
-    return CATEGORY_TR.get(cat_id, ("Diger", "❓"))[1]
+def category_icon(cat_id):
+    return CATEGORY_META.get(cat_id, ("Other", "❓"))[1]
 
 
-# ------------------------------------------------------------------
-# Sidebar
-# ------------------------------------------------------------------
+def parse_scores(raw_scores):
+    try:
+        parsed = ast.literal_eval(str(raw_scores))
+        return parsed if isinstance(parsed, dict) else {}
+    except (ValueError, SyntaxError):
+        return {}
+
+
+def dataset_stats(df):
+    total = len(df)
+    other_count = int((df["final_category"] == "other").sum())
+    return {
+        "total": total,
+        "matched": total - other_count,
+        "other": other_count,
+        "single": int((df["num_categories"] == 1).sum()),
+        "multi": int((df["num_categories"] > 1).sum()),
+    }
+
+
+def category_frequency(df):
+    counter = Counter()
+    for categories in df["predicted_categories"]:
+        for cat in str(categories).split(", "):
+            if cat and cat != "other":
+                counter[cat] += 1
+    return counter
+
+
+def parse_rule_list(raw_rules):
+    text = str(raw_rules).strip()
+    if not text or text.lower() == "nan":
+        return []
+    return [part.strip() for part in text.split(",") if part.strip()]
+
+
+def parse_label_set(raw_labels):
+    labels = {
+        part.strip()
+        for part in str(raw_labels).split(",")
+        if part.strip()
+    }
+    return labels or {"other"}
+
+
+def benchmark_metrics(df, prediction_col):
+    categories = list(CATEGORY_META.keys())
+    tp = Counter()
+    fp = Counter()
+    fn = Counter()
+    tn = Counter()
+    exact = 0
+
+    for _, row in df.iterrows():
+        expected = parse_label_set(row["expected_labels"])
+        predicted = parse_label_set(row[prediction_col])
+        if expected == predicted:
+            exact += 1
+        for category in categories:
+            in_expected = category in expected
+            in_predicted = category in predicted
+            if in_expected and in_predicted:
+                tp[category] += 1
+            elif not in_expected and in_predicted:
+                fp[category] += 1
+            elif in_expected and not in_predicted:
+                fn[category] += 1
+            else:
+                tn[category] += 1
+
+    total_tp = sum(tp.values())
+    total_fp = sum(fp.values())
+    total_fn = sum(fn.values())
+    total_tn = sum(tn.values())
+    precision = total_tp / (total_tp + total_fp) if total_tp + total_fp else 0.0
+    recall = total_tp / (total_tp + total_fn) if total_tp + total_fn else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    label_accuracy = (
+        (total_tp + total_tn) / (total_tp + total_tn + total_fp + total_fn)
+        if total_tp + total_tn + total_fp + total_fn
+        else 0.0
+    )
+    return {
+        "Exact Match": exact / len(df) if len(df) else 0.0,
+        "Precision": precision,
+        "Recall": recall,
+        "F1": f1,
+        "Label Accuracy": label_accuracy,
+    }
+
+
 with st.sidebar:
-    st.image(str(ROOT / "aqua_fantasy_logo.png"), width=160)
-    st.title("Otel Sikayet Siniflandirma")
-    st.caption("Kural Tabanli Akilli Sistem")
+    st.title("Hotel Complaint Classifier")
+    st.caption("Rule-Based Decision Support Demo")
     st.divider()
-
     page = st.radio(
-        "Sayfa Sec",
+        "Navigation",
         [
-            "Proje Tanitimi",
-            "Canli Siniflandirici",
-            "Sistem Paneli",
-            "Bilgi Tabani",
-            "Veri Seti Gezgini",
+            "Project Overview",
+            "Live Classifier",
+            "System Analytics",
+            "Benchmark Comparison",
+            "Knowledge Base",
+            "Dataset Explorer",
         ],
         index=0,
     )
-
     st.divider()
-    st.markdown("**Sistem Ozellikleri**")
+    st.markdown("**System Snapshot**")
     c1, c2 = st.columns(2)
-    c1.metric("Kural", len(kb["rules"]))
-    c2.metric("Kategori", len(kb["categories"]))
-    obj_n = sum(len(v) for v in kb["concepts"]["objects"].values())
-    iss_n = sum(len(v) for v in kb["concepts"]["issues"].values())
+    c1.metric("Rules", len(kb["rules"]))
+    c2.metric("Categories", len(kb["categories"]))
+    obj_count = sum(len(v) for v in kb["concepts"]["objects"].values())
+    issue_count = sum(len(v) for v in kb["concepts"]["issues"].values())
     c1, c2 = st.columns(2)
-    c1.metric("Nesne Terimi", obj_n)
-    c2.metric("Sorun Terimi", iss_n)
+    c1.metric("Object Terms", obj_count)
+    c2.metric("Issue Terms", issue_count)
 
-    st.divider()
+
+if page == "Project Overview":
+    st.title("Context-Aware Rule-Based Hotel Complaint Classification")
     st.markdown(
-        "**Hazirlayan:** Doruk Rusvenli  \n"
-        "**Demo:** Aqua Fantasy Aquapark  \n"
-        "Hotel & Spa  \n"
-        "**Hazirlayan:** Doruk Rusvenli"
-    )
-
-
-# ==================================================================
-# SAYFA: Proje Tanitimi
-# ==================================================================
-if page == "Proje Tanitimi":
-    st.title("🏨 Baglamsal Kural Tabanli Otel Sikayet Siniflandirma Sistemi")
-    st.markdown(
-        "**Bu demo, Aqua Fantasy Aquapark Hotel & Spa IT Muduru "
-        "Sayin Onur Yapici'ya ozel olarak hazirlanmistir.**"
+        "This application demonstrates an explainable complaint classification pipeline for hotel guest reviews. "
+        "It is designed for academic presentation and reproducible analysis."
     )
     st.divider()
 
-    st.subheader("Proje Nedir?")
-    st.markdown("""
-    Bu sistem, otel misafirlerinin **Ingilizce yorum ve sikayetlerini** otomatik
-    olarak analiz ederek **9 farkli sikayet kategorisine** siniflandiran bir
-    **kural tabanli yapay zeka** motorudur.
+    st.subheader("Research Scope")
+    st.markdown(
+        "- **Dataset:** [Datafiniti Hotel Reviews](https://www.kaggle.com/datasets/datafiniti/hotel-reviews/data?select=7282_1.csv)\n"
+        "- **Method:** Knowledge-base driven IF-THEN rules (no external API calls)\n"
+        "- **Output:** Single-label and multi-label complaint categories with evidence and confidence"
+    )
 
-    Veri seti olarak Kaggle uzerindeki
-    [Datafiniti Hotel Reviews](https://www.kaggle.com/datasets/datafiniti/hotel-reviews/data?select=7282_1.csv)
-    veri seti kullanilmistir (10.000 otel yorumu).
+    st.subheader("Pipeline")
+    st.code(
+        "Input text\n"
+        "  -> normalization\n"
+        "  -> concept scanning (objects + issues)\n"
+        "  -> negation filtering\n"
+        "  -> rule matching\n"
+        "  -> confidence scoring\n"
+        "  -> category prediction + explanation",
+        language=None,
+    )
 
-    Makine ogrenimi veya API kullanmaz — tamamen **bilgi tabani ve
-    IF-THEN kurallari** ile calisir. Bu sayede:
-
-    - Her karar **izlenebilir ve aciklanabilir**
-    - Yeni kurallar eklemek icin sadece JSON dosyasi guncellenir
-    - GPU veya bulut servisi gerektirmez
-    - Milisaniyeler icinde sonuc verir
-    """)
-
-    st.divider()
-    st.subheader("Nasil Calisir?")
-
-    st.markdown("""
-    ```
-    Misafir Yorumu (Ingilizce)
-         |
-         v
-    On Isleme -----------> kucuk harfe cevir, noktalama temizle
-         |
-         v
-    Kavram Tarama -------> "bathroom", "dirty", "rude" gibi terimleri bul
-         |
-         v
-    Olumsuzluk Kontrolu -> "not dirty" gibi ifadeleri filtrele
-         |
-         v
-    Kural Degerlendirme -> IF nesne + sorun THEN kategori
-         |
-         v
-    Guven Puanlama ------> daha cok eslesen terim = daha yuksek guven
-         |
-         v
-    Sonuc: Kategori(ler) + Puan + Aciklama
-    ```
-    """)
-
-    st.divider()
-    st.subheader("9 Sikayet Kategorisi")
-
-    cat_cols = st.columns(3)
-    for i, (cid, (name, icon)) in enumerate(CATEGORY_TR.items()):
-        if cid == "other":
+    st.subheader("Category Set")
+    columns = st.columns(3)
+    for idx, (cat_id, (name, icon)) in enumerate(CATEGORY_META.items()):
+        if cat_id == "other":
             continue
-        col = cat_cols[i % 3]
-        desc = kb["categories"].get(cid, {}).get("description", "")
-        col.markdown(
-            f"<div style='background:{CATEGORY_COLORS[cid]}15;"
-            f"border-left:4px solid {CATEGORY_COLORS[cid]};"
-            f"padding:12px;border-radius:8px;margin-bottom:10px'>"
-            f"<b>{icon} {name}</b><br>"
-            f"<span style='font-size:0.85em'>{desc}</span></div>",
-            unsafe_allow_html=True,
+        description = kb["categories"].get(cat_id, {}).get("description", "")
+        columns[idx % 3].markdown(
+            f"**{icon} {name}**  \n{description}"
         )
 
     st.divider()
-    st.subheader("Neden Kural Tabanli?")
-
-    col_rule, col_ml = st.columns(2)
-    with col_rule:
-        st.markdown("""
-        **Kural Tabanli Sistem (Bu Proje)**
-        - ✅ Tam aciklanabilirlik
-        - ✅ Egitim verisi gerekmez
-        - ✅ GPU / API gerekmez
-        - ✅ Alan uzmani kolayca guncelleyebilir
-        - ✅ Aninda calisir
-        - ⚠️ ~%75 kapsam
-        - ⚠️ Yeni dil kaliplarina manuel uyum
-        """)
-    with col_ml:
-        st.markdown("""
-        **Makine Ogrenimi / LLM**
-        - ⚠️ "Kara kutu" kararlar
-        - ❌ Buyuk egitim verisi gerekir
-        - ❌ GPU veya bulut API gerekir
-        - ❌ Guncelleme icin yeniden egitim
-        - ❌ API maliyeti
-        - ✅ ~%90-95 kapsam
-        - ✅ Yeni kaliplari otomatik ogrenir
-        """)
-
-    st.divider()
-    st.subheader("Otel Sektorune Faydasi")
-    st.markdown("""
-    Aqua Fantasy gibi buyuk bir tesis icin bu sistem:
-
-    1. **Booking.com / TripAdvisor yorumlarini** otomatik kategorize edebilir
-    2. **Hangi departmanda sorun var** aninda gorunur (Temizlik mi? Personel mi? Teknik mi?)
-    3. **Trend analizi** — aylik bazda hangi sikayet kategorisi artiyor?
-    4. **Hizli mudahale** — yonetim dogru departmani aninda bilgilendirir
-    5. **Misafir memnuniyeti** olcumu icin somut veri saglar
-
-    > *Ornegin: Bir haftada 50 yorum geldi, 30'u "Temizlik" kategorisinde →
-    > Kat hizmetleri mudurune otomatik uyari gonderilebilir.*
-    """)
-
-    st.divider()
-    st.subheader("Proje Adimlari")
-    steps = [
-        ("1. Veri Kesfi", "10.000 otel yorumu incelendi, sutunlar ve dagililar analiz edildi"),
-        ("2. On Isleme", "Metin temizligi, etiketleme, sikayet/sikayet-disi ayirimi"),
-        ("3. Bilgi Tabani Tasarimi", "9 kategori, 180 nesne terimi, 368 sorun terimi, 16 kural"),
-        ("4. Cikarim Motoru", "Kurallari uygulayan siniflandirici fonksiyon"),
-        ("5. Hata Analizi", "v1 → v2 iyilestirme, kapsam %61.8 → %74.9"),
-        ("6. Degerlendirme & Demo", "Test paketi, gorsellestirme, bu arayuz"),
-    ]
-    for title, desc in steps:
-        st.markdown(f"**{title}** — {desc}")
-
-    st.info("**Soldaki menuyu kullanarak diger sayfalari gezebilirsiniz.** "
-            "\"Canli Siniflandirici\" sayfasinda sistemi kendiniz test edebilirsiniz.")
-
-
-# ==================================================================
-# SAYFA: Canli Siniflandirici
-# ==================================================================
-elif page == "Canli Siniflandirici":
-    st.header("🔍 Canli Sikayet Siniflandirici")
-    st.markdown(
-        "Asagidaki kutuya bir otel sikayeti yazip **Siniflandir** butonuna "
-        "basin. Sistem yorumu analiz edecektir.  \n"
-        "*Not: Sistem Ingilizce yorumlar uzerinde calisir. "
-        "Turkce metin girmek isterseniz once ceviriniz.*"
+    st.info(
+        "The left menu provides direct access to interactive classification, analytics, rule inspection, and dataset exploration."
     )
 
-    EXAMPLES = {
-        "(Kendi cumlenizi yazin)": "",
-        "Temizlik — kirli banyo, kuf": "The bathroom was filthy and there was mold in the shower. Hair on the towels. Disgusting!",
-        "Personel — kaba resepsiyon": "The front desk staff was incredibly rude and refused to help us with our problem.",
-        "Teknik — bozuk klima ve TV": "The air conditioning was broken and the TV remote did not work at all.",
-        "Gurultu — yuksek muzik, uyuyamadik": "Couldn't sleep all night because of loud music and partying in the hallway until 4 AM.",
-        "Yemek — berbat kahvalti": "The breakfast was terrible. Cold eggs, stale bread, and the coffee was awful.",
-        "Wi-Fi — yavas ve kopuyor": "The wifi kept dropping every few minutes. Completely unusable for work.",
-        "Fatura — cift ucretlendirme": "They charged us twice for the room and added a hidden resort fee nobody mentioned at check-in.",
-        "Rezervasyon — iptal edilmis": "Our reservation was canceled the day we arrived. The hotel was overbooked and offered no help!",
-        "Coklu — kirli + kaba + wifi": "The room was dirty and smelly, the staff was extremely rude, and the wifi was completely unusable.",
-        "Olumsuzluk testi — temiz (pozitif)": "The room was not dirty at all. The staff was not rude. Everything was perfectly clean and great.",
+
+elif page == "Live Classifier":
+    st.header("Live Complaint Classifier")
+    st.caption("Enter an English hotel complaint to inspect the full rule-based decision trace.")
+
+    examples = {
+        "Custom input": "",
+        "Housekeeping issue": "The bathroom was filthy and there was mold in the shower. Hair was all over the towels.",
+        "Staff issue": "The front desk staff was rude and unwilling to help resolve our issue.",
+        "Maintenance issue": "The air conditioner and TV remote were both broken throughout our stay.",
+        "Noise issue": "There was loud hallway noise and music all night, so we could not sleep.",
+        "Billing issue": "We were charged twice and a hidden fee appeared at checkout.",
+        "Multi-label complaint": "The room was dirty, staff was rude, and wifi kept disconnecting.",
+        "Negation test": "The room was not dirty and the staff was not rude.",
     }
 
-    selected = st.selectbox("Hazir bir ornek secin:", list(EXAMPLES.keys()))
-
+    selected = st.selectbox("Sample input", list(examples.keys()))
     user_text = st.text_area(
-        "Otel sikayetini girin (Ingilizce):",
-        value=EXAMPLES[selected],
-        height=120,
-        placeholder="e.g. The room was dirty and the staff was very rude...",
+        "Complaint text (English)",
+        value=examples[selected],
+        height=130,
+        placeholder="Example: The room was dirty and the staff was very rude.",
     )
+    text_stats_col1, text_stats_col2 = st.columns(2)
+    text_stats_col1.caption(f"Character count: {len(user_text)}")
+    text_stats_col2.caption(f"Word count: {len(user_text.split()) if user_text.strip() else 0}")
 
-    classify_btn = st.button(
-        "🔍 Siniflandir", type="primary", use_container_width=True,
-    )
+    classify_button = st.button("Classify", type="primary", use_container_width=True)
 
-    if classify_btn and user_text.strip():
+    if classify_button and user_text.strip():
         result = classify_complaint(user_text, kb)
-
         st.divider()
 
         if result["matched_categories"]:
-            cats_display = "  ".join(
-                f"{tr_icon(c)} **{tr_name(c)}**"
-                for c in result["matched_categories"]
+            detected = " | ".join(
+                f"{category_icon(cat)} {category_name(cat)}"
+                for cat in result["matched_categories"]
             )
-            st.success(f"**Tespit edilen kategoriler:** {cats_display}")
+            st.success(f"Detected categories: {detected}")
         else:
-            st.warning(
-                "Hicbir sikayet kategorisi eslesemedi. **Diger** olarak siniflandirildi.  \n"
-                "Bu durum, metnin bilinen anahtar kelimeleri icermediginde olusur."
-            )
+            st.warning("No known complaint category matched. Classified as Other.")
 
-        m_cols = st.columns(4)
-        m_cols[0].metric("Ana Kategori", tr_name(result["final_category"]))
-        m_cols[1].metric("Bulunan Kategori", len(result["matched_categories"]))
-        m_cols[2].metric("Calisan Kural", len(result["matched_rules"]))
-        best_score = max(result["scores"].values()) if result["scores"] else 0
-        m_cols[3].metric("En Yuksek Guven", f"{best_score:.0%}")
+        best_score = max(result["scores"].values()) if result["scores"] else 0.0
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Primary Category", category_name(result["final_category"]))
+        m2.metric("Matched Categories", len(result["matched_categories"]))
+        m3.metric("Matched Rules", len(result["matched_rules"]))
+        m4.metric("Highest Confidence", f"{best_score:.0%}")
 
         tab_scores, tab_evidence, tab_rules, tab_raw = st.tabs(
-            ["Guven Puanlari", "Kanitlar", "Calisan Kurallar", "Ham Veri (JSON)"]
+            ["Confidence Scores", "Evidence", "Activated Rules", "Raw JSON"]
         )
 
         with tab_scores:
             if result["scores"]:
-                score_data = sorted(result["scores"].items(),
-                                    key=lambda x: x[1], reverse=True)
-                fig = go.Figure(go.Bar(
-                    x=[s for _, s in score_data],
-                    y=[tr_name(c) for c, _ in score_data],
-                    orientation="h",
-                    marker_color=[CATEGORY_COLORS.get(c, "#6c757d")
-                                  for c, _ in score_data],
-                    text=[result["confidence_levels"][c] for c, _ in score_data],
-                    textposition="auto",
-                ))
+                score_data = sorted(result["scores"].items(), key=lambda item: item[1], reverse=True)
+                fig = go.Figure(
+                    go.Bar(
+                        x=[score for _, score in score_data],
+                        y=[category_name(cat) for cat, _ in score_data],
+                        orientation="h",
+                        marker_color=[CATEGORY_COLORS.get(cat, "#6c757d") for cat, _ in score_data],
+                        text=[result["confidence_levels"][cat] for cat, _ in score_data],
+                        textposition="auto",
+                    )
+                )
                 fig.update_layout(
-                    xaxis_title="Guven Puani",
-                    height=max(200, len(score_data) * 55 + 80),
-                    margin=dict(l=10, r=10, t=10, b=10),
+                    xaxis_title="Confidence Score",
                     xaxis_range=[0, 1.1],
+                    height=max(220, len(score_data) * 55 + 80),
+                    margin=dict(l=10, r=10, t=10, b=10),
                 )
                 st.plotly_chart(fig, use_container_width=True)
             else:
-                st.info("Gosterilecek puan yok.")
+                st.info("No confidence scores to display.")
 
         with tab_evidence:
-            ev1, ev2 = st.columns(2)
-            with ev1:
-                st.markdown("**Eslesen Nesneler** *(metinde bulunan yer/esya)*")
+            col_left, col_right = st.columns(2)
+            with col_left:
+                st.markdown("**Matched Objects**")
                 if result["matched_objects"]:
-                    for term, cset in sorted(set(result["matched_objects"])):
-                        st.markdown(f"- `{term}` ← *{cset}*")
+                    for term, concept_set in sorted(set(result["matched_objects"])):
+                        st.markdown(f"- `{term}` in *{concept_set}*")
                 else:
-                    st.caption("Nesne terimi bulunamadi.")
-            with ev2:
-                st.markdown("**Eslesen Sorunlar** *(metinde bulunan problem ifadesi)*")
+                    st.caption("No object terms matched.")
+            with col_right:
+                st.markdown("**Matched Issues**")
                 if result["matched_issues"]:
-                    for term, cset in sorted(set(result["matched_issues"])):
-                        st.markdown(f"- `{term}` ← *{cset}*")
+                    for term, concept_set in sorted(set(result["matched_issues"])):
+                        st.markdown(f"- `{term}` in *{concept_set}*")
                 else:
-                    st.caption("Sorun terimi bulunamadi.")
+                    st.caption("No issue terms matched.")
 
         with tab_rules:
             if result["matched_rules"]:
                 for rule in kb["rules"]:
                     if rule["id"] in result["matched_rules"]:
                         st.markdown(
-                            f"**{rule['id']}** — {rule['description']}  \n"
-                            f"Nesneler: `{', '.join(rule['objects'])}`  |  "
-                            f"Sorunlar: `{', '.join(rule['issues'])}`  |  "
-                            f"Oncelik: {rule['priority']}"
+                            f"**{rule['id']}** - {rule['description']}  \n"
+                            f"Objects: `{', '.join(rule['objects'])}` | "
+                            f"Issues: `{', '.join(rule['issues'])}` | "
+                            f"Priority: {rule['priority']}"
                         )
             else:
-                st.caption("Hicbir kural calismadi.")
+                st.caption("No rules were activated.")
 
         with tab_raw:
-            display_result = {
-                k: v for k, v in result.items()
-                if k not in ("matched_objects", "matched_issues")
-            }
-            display_result["matched_objects"] = [
-                {"term": t, "set": s} for t, s in result["matched_objects"]
-            ]
-            display_result["matched_issues"] = [
-                {"term": t, "set": s} for t, s in result["matched_issues"]
-            ]
-            st.json(display_result)
+            st.json(result)
+            st.download_button(
+                "Download result JSON",
+                data=pd.Series(result).to_json(indent=2),
+                file_name="classification_result.json",
+                mime="application/json",
+                use_container_width=True,
+            )
 
-    elif classify_btn:
-        st.warning("Lutfen once bir sikayet metni girin.")
+    elif classify_button:
+        st.warning("Please enter complaint text before classification.")
     else:
-        st.info(
-            "Yukaridaki listeden bir ornek secin veya kendi cumlenizi yazin, "
-            "ardindan **Siniflandir** butonuna basin."
-        )
+        st.info("Select a sample or enter your own text, then click Classify.")
 
 
-# ==================================================================
-# SAYFA: Sistem Paneli
-# ==================================================================
-elif page == "Sistem Paneli":
-    st.header("📊 Raporlama & Analiz Paneli")
+elif page == "System Analytics":
+    st.header("System Analytics")
+    stats = dataset_stats(v2_df)
+    frequency = category_frequency(v2_df)
 
-    def stats(df):
-        t = len(df)
-        o = (df["final_category"] == "other").sum()
-        return {
-            "total": t, "matched": t - o, "other": o,
-            "single": (df["num_categories"] == 1).sum(),
-            "multi":  (df["num_categories"] > 1).sum(),
-        }
-
-    def cat_freq(df):
-        counter = Counter()
-        for cats_str in df["predicted_categories"]:
-            for c in str(cats_str).split(", "):
-                if c and c != "other":
-                    counter[c] += 1
-        return counter
-
-    st_ = stats(v2_df)
-    v2c = cat_freq(v2_df)
-    all_cats = sorted(v2c.keys())
-
-    # ── KPI Row ──────────────────────────────────────────────────
-    st.subheader("Genel Bakis")
-
-    kpi = st.columns(5)
-    kpi[0].metric("Toplam Sikayet", f"{st_['total']:,}")
-    kpi[1].metric("Siniflandirilan", f"{st_['matched']:,}")
-    kpi[2].metric("Kapsam Orani", f"%{st_['matched']/st_['total']*100:.1f}")
-    kpi[3].metric("Tek Etiketli", f"{st_['single']:,}")
-    kpi[4].metric("Coklu Etiketli", f"{st_['multi']:,}")
+    k1, k2, k3, k4, k5 = st.columns(5)
+    k1.metric("Total Complaints", f"{stats['total']:,}")
+    k2.metric("Classified", f"{stats['matched']:,}")
+    k3.metric("Coverage", f"{(stats['matched'] / stats['total']) * 100:.1f}%")
+    k4.metric("Single-label", f"{stats['single']:,}")
+    k5.metric("Multi-label", f"{stats['multi']:,}")
 
     st.divider()
+    st.subheader("Coverage Performance")
+    c1, c2 = st.columns(2)
 
-    # ── Coverage Gauge + Pie ─────────────────────────────────────
-    st.subheader("Kapsam Performansi")
-    g1, g2 = st.columns(2)
-
-    with g1:
+    with c1:
         fig_gauge = go.Figure(go.Indicator(
             mode="gauge+number",
-            value=st_["matched"] / st_["total"] * 100,
-            number={"suffix": "%", "font": {"size": 48}},
-            title={"text": "Kapsam Orani"},
+            value=(stats["matched"] / stats["total"]) * 100,
+            number={"suffix": "%", "font": {"size": 42}},
+            title={"text": "Coverage Rate"},
             gauge={
                 "axis": {"range": [0, 100], "ticksuffix": "%"},
                 "bar": {"color": "#0d6efd"},
@@ -446,20 +384,22 @@ elif page == "Sistem Paneli":
         fig_gauge.update_layout(height=300, margin=dict(t=40, b=10))
         st.plotly_chart(fig_gauge, use_container_width=True)
 
-    with g2:
-        pie_data = pd.DataFrame({
-            "Tur": ["Tek Kategori", "Coklu Kategori", "Siniflandirilamayan"],
-            "Sayi": [st_["single"], st_["multi"], st_["other"]],
+    with c2:
+        pie_df = pd.DataFrame({
+            "Type": ["Single-label", "Multi-label", "Unclassified"],
+            "Count": [stats["single"], stats["multi"], stats["other"]],
         })
         fig_pie = px.pie(
-            pie_data, values="Sayi", names="Tur",
-            color="Tur",
+            pie_df,
+            values="Count",
+            names="Type",
+            color="Type",
             color_discrete_map={
-                "Tek Kategori": "#0d6efd",
-                "Coklu Kategori": "#198754",
-                "Siniflandirilamayan": "#adb5bd",
+                "Single-label": "#0d6efd",
+                "Multi-label": "#198754",
+                "Unclassified": "#adb5bd",
             },
-            title="Siniflandirma Tipi Dagilimi",
+            title="Prediction Type Distribution",
             hole=0.45,
         )
         fig_pie.update_traces(textinfo="percent+value")
@@ -467,777 +407,607 @@ elif page == "Sistem Paneli":
         st.plotly_chart(fig_pie, use_container_width=True)
 
     st.divider()
-
-    # ── Departman Bazli Analiz ───────────────────────────────────
-    st.subheader("Departman Bazli Sikayet Analizi")
+    st.subheader("Department-Level Complaint Analysis")
 
     final_counts = v2_df["final_category"].value_counts()
-    cat_order = [c for c in final_counts.index if c != "other"]
+    category_order = [cat for cat in final_counts.index if cat != "other"]
 
     d1, d2 = st.columns(2)
 
     with d1:
-        fig_dept = go.Figure(go.Bar(
-            x=[final_counts.get(c, 0) for c in cat_order],
-            y=[f"{tr_icon(c)} {tr_name(c)}" for c in cat_order],
+        fig_count = go.Figure(go.Bar(
+            x=[final_counts.get(cat, 0) for cat in category_order],
+            y=[f"{category_icon(cat)} {category_name(cat)}" for cat in category_order],
             orientation="h",
-            marker_color=[CATEGORY_COLORS.get(c, "#6c757d") for c in cat_order],
-            text=[final_counts.get(c, 0) for c in cat_order],
+            marker_color=[CATEGORY_COLORS.get(cat, "#6c757d") for cat in category_order],
+            text=[final_counts.get(cat, 0) for cat in category_order],
             textposition="outside",
         ))
-        fig_dept.update_layout(
-            title="Kategori Bazinda Sikayet Sayisi",
-            height=400, yaxis=dict(autorange="reversed"),
-            xaxis_title="Sikayet Sayisi",
+        fig_count.update_layout(
+            title="Complaint Count by Category",
+            height=400,
+            yaxis=dict(autorange="reversed"),
+            xaxis_title="Complaint Count",
             margin=dict(t=40, b=10, l=10, r=40),
         )
-        st.plotly_chart(fig_dept, use_container_width=True)
+        st.plotly_chart(fig_count, use_container_width=True)
 
     with d2:
-        total_classified = sum(final_counts.get(c, 0) for c in cat_order)
-        pct_vals = [final_counts.get(c, 0) / total_classified * 100
-                    for c in cat_order]
-        fig_pct = go.Figure(go.Bar(
-            x=pct_vals,
-            y=[f"{tr_icon(c)} {tr_name(c)}" for c in cat_order],
+        total_classified = max(1, sum(final_counts.get(cat, 0) for cat in category_order))
+        percentages = [final_counts.get(cat, 0) / total_classified * 100 for cat in category_order]
+        fig_percent = go.Figure(go.Bar(
+            x=percentages,
+            y=[f"{category_icon(cat)} {category_name(cat)}" for cat in category_order],
             orientation="h",
-            marker_color=[CATEGORY_COLORS.get(c, "#6c757d") for c in cat_order],
-            text=[f"%{v:.1f}" for v in pct_vals],
+            marker_color=[CATEGORY_COLORS.get(cat, "#6c757d") for cat in category_order],
+            text=[f"{value:.1f}%" for value in percentages],
             textposition="outside",
         ))
-        fig_pct.update_layout(
-            title="Kategori Yuzdelik Dagilimi",
-            height=400, yaxis=dict(autorange="reversed"),
-            xaxis_title="Yuzde (%)", xaxis_range=[0, max(pct_vals) * 1.2],
+        fig_percent.update_layout(
+            title="Category Percentage Distribution",
+            height=400,
+            yaxis=dict(autorange="reversed"),
+            xaxis_title="Percentage (%)",
+            xaxis_range=[0, max(percentages) * 1.2 if percentages else 1],
             margin=dict(t=40, b=10, l=10, r=40),
         )
-        st.plotly_chart(fig_pct, use_container_width=True)
+        st.plotly_chart(fig_percent, use_container_width=True)
 
     st.divider()
+    st.subheader("Complaint Category Treemap")
 
-    # ── Treemap ──────────────────────────────────────────────────
-    st.subheader("Sikayet Kategorisi Agac Haritasi")
-
-    treemap_data = []
-    for c in cat_order:
-        treemap_data.append({
-            "Kategori": tr_name(c),
-            "Sayi": final_counts.get(c, 0),
-        })
-    treemap_df = pd.DataFrame(treemap_data)
-
+    treemap_df = pd.DataFrame({
+        "Category": [category_name(cat) for cat in category_order],
+        "Count": [final_counts.get(cat, 0) for cat in category_order],
+    })
     fig_tree = px.treemap(
-        treemap_df, path=["Kategori"], values="Sayi",
-        color="Sayi",
+        treemap_df,
+        path=["Category"],
+        values="Count",
+        color="Count",
         color_continuous_scale=["#d4edda", "#28a745", "#155724"],
     )
-    fig_tree.update_traces(
-        textinfo="label+value+percent root",
-        textfont_size=14,
-    )
-    fig_tree.update_layout(
-        height=400, margin=dict(t=10, b=10, l=10, r=10),
-        coloraxis_showscale=False,
-    )
+    fig_tree.update_traces(textinfo="label+value+percent root", textfont_size=14)
+    fig_tree.update_layout(height=400, margin=dict(t=10, b=10, l=10, r=10), coloraxis_showscale=False)
     st.plotly_chart(fig_tree, use_container_width=True)
 
     st.divider()
-
-    # ── Radar + Box Plot ─────────────────────────────────────────
-    st.subheader("Departman Profili")
+    st.subheader("Department Profile")
 
     r1, r2 = st.columns(2)
+    all_cats = sorted(frequency.keys())
 
     with r1:
-        radar_vals = [v2c.get(c, 0) for c in all_cats]
-        radar_labels = [tr_name(c) for c in all_cats]
-
+        radar_values = [frequency.get(cat, 0) for cat in all_cats]
+        radar_labels = [category_name(cat) for cat in all_cats]
         fig_radar = go.Figure()
-        fig_radar.add_trace(go.Scatterpolar(
-            r=radar_vals + [radar_vals[0]],
-            theta=radar_labels + [radar_labels[0]],
-            fill="toself",
-            fillcolor="rgba(13,110,253,0.15)",
-            line_color="#0d6efd",
-            name="Sikayet Dagilimi",
-        ))
+        if radar_values:
+            fig_radar.add_trace(go.Scatterpolar(
+                r=radar_values + [radar_values[0]],
+                theta=radar_labels + [radar_labels[0]],
+                fill="toself",
+                fillcolor="rgba(13,110,253,0.15)",
+                line_color="#0d6efd",
+                name="Complaint Pattern",
+            ))
         fig_radar.update_layout(
             polar=dict(radialaxis=dict(visible=True)),
-            title="Kategori Radar Grafigi",
-            height=420, margin=dict(t=60, b=20),
+            title="Category Radar Chart",
+            height=420,
+            margin=dict(t=60, b=20),
             showlegend=False,
         )
         st.plotly_chart(fig_radar, use_container_width=True)
 
     with r2:
-        conf_data = []
+        confidence_rows = []
         for _, row in v2_df.iterrows():
-            scores_str = str(row["scores"])
-            cat = row["final_category"]
-            if cat == "other" or scores_str == "{}":
+            category = row["final_category"]
+            if category == "other":
                 continue
-            try:
-                scores_dict = eval(scores_str)
-                best = max(scores_dict.values())
-                conf_data.append({"Kategori": tr_name(cat), "Guven": best, "id": cat})
-            except Exception:
-                continue
+            score_dict = parse_scores(row.get("scores", "{}"))
+            if score_dict:
+                confidence_rows.append({"Category": category_name(category), "Confidence": max(score_dict.values())})
 
-        if conf_data:
-            conf_df = pd.DataFrame(conf_data)
+        if confidence_rows:
+            confidence_df = pd.DataFrame(confidence_rows)
             fig_box = px.box(
-                conf_df, x="Kategori", y="Guven",
-                color="Kategori",
-                color_discrete_map={
-                    tr_name(c): CATEGORY_COLORS[c] for c in CATEGORY_COLORS
-                },
-                title="Kategori Bazinda Guven Puani Dagilimi",
+                confidence_df,
+                x="Category",
+                y="Confidence",
+                color="Category",
+                title="Confidence Score Distribution by Category",
             )
             fig_box.update_layout(
-                height=420, showlegend=False,
+                height=420,
+                showlegend=False,
                 xaxis_tickangle=-35,
                 margin=dict(t=60, b=20),
-                yaxis_title="Guven Puani",
+                yaxis_title="Confidence Score",
             )
             st.plotly_chart(fig_box, use_container_width=True)
 
     st.divider()
-
-    # ── Funnel Chart ─────────────────────────────────────────────
-    st.subheader("Siniflandirma Hunisi")
+    st.subheader("Classification Funnel")
 
     fig_funnel = go.Figure(go.Funnel(
-        y=["Toplam Sikayet", "Siniflandirilan", "Tek Etiketli",
-           "Coklu Etiketli", "Siniflandirilamayan"],
-        x=[st_["total"], st_["matched"], st_["single"],
-           st_["multi"], st_["other"]],
+        y=["Total Complaints", "Classified", "Single-label", "Multi-label", "Unclassified"],
+        x=[stats["total"], stats["matched"], stats["single"], stats["multi"], stats["other"]],
         textinfo="value+percent initial",
         marker_color=["#0d6efd", "#198754", "#20c997", "#fd7e14", "#adb5bd"],
         connector_line_color="#dee2e6",
     ))
-    fig_funnel.update_layout(
-        height=350, margin=dict(t=10, b=10),
-    )
+    fig_funnel.update_layout(height=350, margin=dict(t=10, b=10))
     st.plotly_chart(fig_funnel, use_container_width=True)
 
     st.divider()
-
-    # ── Co-occurrence ────────────────────────────────────────────
-    st.subheader("Coklu Etiket Birlestirme Analizi")
-    st.markdown(
-        "Bir sikayet birden fazla kategori aldiginda, "
-        "hangi kategoriler birlikte gorunuyor?"
-    )
+    st.subheader("Multi-label Co-occurrence Analysis")
+    st.markdown("When one complaint receives multiple labels, which categories appear together?")
 
     multi_df = v2_df[v2_df["num_categories"] > 1]
     pair_counter = Counter()
     for cats_str in multi_df["predicted_categories"]:
-        parts = sorted([c.strip() for c in str(cats_str).split(",") if c.strip()])
+        parts = sorted([part.strip() for part in str(cats_str).split(",") if part.strip()])
         for i in range(len(parts)):
             for j in range(i + 1, len(parts)):
                 pair_counter[(parts[i], parts[j])] += 1
 
     if pair_counter:
         top_pairs = pair_counter.most_common(12)
-        pair_labels = [f"{tr_name(a)} + {tr_name(b)}" for (a, b), _ in top_pairs]
-        pair_vals = [cnt for _, cnt in top_pairs]
+        pair_labels = [f"{category_name(a)} + {category_name(b)}" for (a, b), _ in top_pairs]
+        pair_counts = [count for _, count in top_pairs]
 
         fig_pairs = go.Figure(go.Bar(
-            x=pair_vals, y=pair_labels,
+            x=pair_counts,
+            y=pair_labels,
             orientation="h",
             marker_color="#6f42c1",
-            text=pair_vals, textposition="auto",
+            text=pair_counts,
+            textposition="auto",
         ))
         fig_pairs.update_layout(
-            title="En Sik Birlikte Gorulen Kategori Ciftleri",
+            title="Most Frequent Category Pairs",
             height=max(300, len(top_pairs) * 35 + 80),
             yaxis=dict(autorange="reversed"),
-            xaxis_title="Birlikte Gorunme Sayisi",
+            xaxis_title="Co-occurrence Count",
             margin=dict(t=40, b=10, l=10),
         )
         st.plotly_chart(fig_pairs, use_container_width=True)
 
     st.divider()
-
-    # ── Summary Table ────────────────────────────────────────────
-    st.subheader("Ozet Rapor Tablosu")
-
-    summary_rows = []
-    for c in cat_order:
-        cat_df = v2_df[v2_df["final_category"] == c]
-        summary_rows.append({
-            "Kategori": f"{tr_icon(c)} {tr_name(c)}",
-            "Sikayet Sayisi": len(cat_df),
-            "Oran (%)": f"%{len(cat_df) / len(v2_df) * 100:.1f}",
-            "Ort. Etiket Sayisi": f"{cat_df['num_categories'].mean():.1f}",
-            "Toplam Esleme": v2c.get(c, 0),
-        })
-    summary_table = pd.DataFrame(summary_rows)
-    st.dataframe(summary_table, use_container_width=True, hide_index=True)
+    st.subheader("Summary Table")
+    rows = []
+    for cat in category_order:
+        cat_df = v2_df[v2_df["final_category"] == cat]
+        rows.append(
+            {
+                "Category": f"{category_icon(cat)} {category_name(cat)}",
+                "Final Count": len(cat_df),
+                "Dataset Share (%)": f"{len(cat_df) / len(v2_df) * 100:.1f}",
+                "Avg Labels per Entry": f"{cat_df['num_categories'].mean():.2f}",
+                "Total Matches": frequency.get(cat, 0),
+            }
+        )
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
     st.divider()
+    st.subheader("Evaluation Metrics (Test Suite)")
 
-    # ── Test Suite Metrics ───────────────────────────────────────
-    st.subheader("Dogruluk Metrikleri (Test Paketi)")
-    st.markdown(
-        "Asagidaki metrikler, **100 elle hazirlanmis test cumlesine** "
-        "karsi hesaplanmistir. Her test cumlesinin beklenen kategorisi "
-        "onceden belirlenmistir; sistemin tahminleri bu beklentilerle karsilastirilir."
-    )
-
-    ALL_CATS = sorted(kb["categories"].keys())
-
+    all_categories = sorted(kb["categories"].keys())
     test_results = []
-    for text, expected in TEST_SUITE:
-        result = classify_complaint(text, kb)
-        predicted = result["matched_categories"]
-        test_results.append((text, expected, predicted))
+    for text_item, expected in TEST_SUITE:
+        prediction = classify_complaint(text_item, kb)["matched_categories"]
+        test_results.append((text_item, expected, prediction))
 
-    tp_cat = Counter()
-    fp_cat = Counter()
-    fn_cat = Counter()
-    tn_cat = Counter()
+    tp_counter = Counter()
+    fp_counter = Counter()
+    fn_counter = Counter()
 
     for _, expected, predicted in test_results:
-        exp_set = set(expected)
-        pred_set = set(predicted)
-        for c in ALL_CATS:
-            in_exp = c in exp_set
-            in_pred = c in pred_set
-            if in_exp and in_pred:
-                tp_cat[c] += 1
-            elif not in_exp and in_pred:
-                fp_cat[c] += 1
-            elif in_exp and not in_pred:
-                fn_cat[c] += 1
-            else:
-                tn_cat[c] += 1
+        expected_set = set(expected)
+        predicted_set = set(predicted)
+        for category in all_categories:
+            if category in expected_set and category in predicted_set:
+                tp_counter[category] += 1
+            elif category not in expected_set and category in predicted_set:
+                fp_counter[category] += 1
+            elif category in expected_set and category not in predicted_set:
+                fn_counter[category] += 1
 
-    total_tp = sum(tp_cat.values())
-    total_fp = sum(fp_cat.values())
-    total_fn = sum(fn_cat.values())
+    total_tp = sum(tp_counter.values())
+    total_fp = sum(fp_counter.values())
+    total_fn = sum(fn_counter.values())
 
     micro_precision = total_tp / (total_tp + total_fp) if (total_tp + total_fp) > 0 else 0
     micro_recall = total_tp / (total_tp + total_fn) if (total_tp + total_fn) > 0 else 0
-    micro_f1 = (2 * micro_precision * micro_recall / (micro_precision + micro_recall)
-                if (micro_precision + micro_recall) > 0 else 0)
-
+    micro_f1 = (
+        2 * micro_precision * micro_recall / (micro_precision + micro_recall)
+        if (micro_precision + micro_recall) > 0
+        else 0
+    )
     exact_match = sum(1 for _, exp, pred in test_results if set(exp) == set(pred))
-    exact_match_pct = exact_match / len(test_results) * 100
+    exact_match_pct = exact_match / len(test_results) * 100 if test_results else 0
 
-    # Metric explanation
-    with st.expander("Bu metrikler ne anlama geliyor?", expanded=True):
-        st.markdown(
-            "| Metrik | Aciklama |\n"
-            "|---|---|\n"
-            "| **Precision (Kesinlik)** | Sistemin sikayet oldugu tespit ettigi sonuclarin kaci gercekten sikayet? "
-            "Yuksek precision = az **yanlis pozitif** (false positive). |\n"
-            "| **Recall (Duyarlilik)** | Gercek sikayetlerin kaci sistem tarafindan yakalandi? "
-            "Yuksek recall = az **kacirilan sikayet** (false negative). |\n"
-            "| **F1 Skoru** | Precision ve Recall'un **harmonik ortalamasi**. "
-            "Ikisi arasinda denge kurar; tek bir kalite gostergesidir. |\n"
-            "| **Exact Match** | Test cumlesinin **tum beklenen kategorileri** birebir dogru tahmin edildi mi? "
-            "En katı metrik. |"
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Precision", f"{micro_precision * 100:.1f}%")
+    m2.metric("Recall", f"{micro_recall * 100:.1f}%")
+    m3.metric("F1", f"{micro_f1 * 100:.1f}%")
+    m4.metric("Exact Match", f"{exact_match_pct:.0f}% ({exact_match}/{len(test_results)})")
+
+    st.divider()
+    metric_rows = []
+    for category in all_categories:
+        tp = tp_counter[category]
+        fp = fp_counter[category]
+        fn = fn_counter[category]
+        precision = tp / (tp + fp) if (tp + fp) > 0 else None
+        recall = tp / (tp + fn) if (tp + fn) > 0 else None
+        f1 = (
+            (2 * precision * recall / (precision + recall))
+            if (precision is not None and recall is not None and (precision + recall) > 0)
+            else None
         )
-
-    mk = st.columns(4)
-    mk[0].metric("Precision (Kesinlik)", f"%{micro_precision*100:.1f}")
-    mk[1].metric("Recall (Duyarlilik)", f"%{micro_recall*100:.1f}")
-    mk[2].metric("F1 Skoru", f"%{micro_f1*100:.1f}")
-    mk[3].metric("Exact Match", f"%{exact_match_pct:.0f} ({exact_match}/{len(test_results)})")
-
-    st.divider()
-
-    # ── Per-category metrics table ───────────────────────────────
-    st.markdown("**Kategori Bazinda Metrikler**")
-
-    cat_metrics_rows = []
-    for c in ALL_CATS:
-        tp = tp_cat[c]
-        fp = fp_cat[c]
-        fn = fn_cat[c]
-        prec = tp / (tp + fp) if (tp + fp) > 0 else None
-        rec = tp / (tp + fn) if (tp + fn) > 0 else None
-        f1 = (2 * prec * rec / (prec + rec)) if (prec and rec and (prec + rec) > 0) else None
-        cat_metrics_rows.append({
-            "Kategori": f"{tr_icon(c)} {tr_name(c)}",
-            "TP": tp, "FP": fp, "FN": fn,
-            "Precision": f"%{prec*100:.0f}" if prec is not None else "—",
-            "Recall": f"%{rec*100:.0f}" if rec is not None else "—",
-            "F1": f"%{f1*100:.0f}" if f1 is not None else "—",
-        })
-    cat_metrics_df = pd.DataFrame(cat_metrics_rows)
-    st.dataframe(cat_metrics_df, use_container_width=True, hide_index=True)
-
-    st.caption(
-        "**TP** = Dogru Pozitif (gercek sikayet, dogru tahmin) · "
-        "**FP** = Yanlis Pozitif (sikayet degil ama sistem sikayet dedi) · "
-        "**FN** = Yanlis Negatif (gercek sikayet ama sistem kacirdi)"
-    )
+        metric_rows.append(
+            {
+                "Category": f"{category_icon(category)} {category_name(category)}",
+                "TP": tp,
+                "FP": fp,
+                "FN": fn,
+                "Precision": f"{precision * 100:.0f}%" if precision is not None else "-",
+                "Recall": f"{recall * 100:.0f}%" if recall is not None else "-",
+                "F1": f"{f1 * 100:.0f}%" if f1 is not None else "-",
+            }
+        )
+    st.markdown("**Per-Category Metrics**")
+    st.dataframe(pd.DataFrame(metric_rows), use_container_width=True, hide_index=True)
 
     st.divider()
+    st.markdown("**Rule Activation Diagnostics**")
+    rule_counter = Counter()
+    for raw_rules in v2_df.get("matched_rules", pd.Series(dtype=str)):
+        for rule_id in parse_rule_list(raw_rules):
+            rule_counter[rule_id] += 1
 
-    # ── Confusion Matrix ─────────────────────────────────────────
-    st.markdown("**Confusion Matrix (Hata Matrisi)**")
-    st.markdown(
-        "Asagidaki matris, her kategori icin sistemin **dogru ve yanlis** "
-        "tahminlerini gosterir. Satir = **gercek** (beklenen), Sutun = **tahmin** (sistem)."
-    )
+    if rule_counter:
+        rule_rows = []
+        for rule in kb["rules"]:
+            rid = rule["id"]
+            count = rule_counter.get(rid, 0)
+            rule_rows.append(
+                {
+                    "Rule ID": rid,
+                    "Category": category_name(rule["category"]),
+                    "Priority": rule["priority"],
+                    "Activation Count": count,
+                    "Rule Description": rule["description"],
+                }
+            )
+        rule_df = pd.DataFrame(rule_rows).sort_values(["Activation Count", "Priority"], ascending=[False, False])
+        st.dataframe(rule_df, use_container_width=True, hide_index=True)
 
-    cm_labels = [tr_name(c) for c in ALL_CATS]
-    n_cats = len(ALL_CATS)
-    cm = [[0] * n_cats for _ in range(n_cats)]
+        top_rules = rule_df.head(10)
+        fig_rules = go.Figure(
+            go.Bar(
+                x=top_rules["Activation Count"].tolist(),
+                y=top_rules["Rule ID"].tolist(),
+                orientation="h",
+                marker_color="#0d6efd",
+                text=top_rules["Activation Count"].tolist(),
+                textposition="auto",
+            )
+        )
+        fig_rules.update_layout(
+            title="Top Activated Rules",
+            yaxis=dict(autorange="reversed"),
+            xaxis_title="Activation Count",
+            height=360,
+            margin=dict(t=40, b=10, l=10, r=10),
+        )
+        st.plotly_chart(fig_rules, use_container_width=True)
 
-    for _, expected, predicted in test_results:
-        for ec in expected:
-            if ec in ALL_CATS:
-                ei = ALL_CATS.index(ec)
-                if ec in predicted:
-                    cm[ei][ei] += 1
-                else:
-                    pass
-        for pc in predicted:
-            if pc in ALL_CATS and pc not in expected:
-                pi = ALL_CATS.index(pc)
-                for ec in expected:
-                    if ec in ALL_CATS:
-                        ei = ALL_CATS.index(ec)
-                        cm[ei][pi] += 1
-
-    has_activity = [i for i in range(n_cats)
-                    if any(cm[i][j] > 0 for j in range(n_cats))
-                    or any(cm[j][i] > 0 for j in range(n_cats))
-                    or tp_cat[ALL_CATS[i]] > 0]
-    active_cats = [ALL_CATS[i] for i in has_activity]
-    active_labels = [tr_name(c) for c in active_cats]
-    n_active = len(active_cats)
-
-    cm_active = [[0] * n_active for _ in range(n_active)]
-    for ri, oi in enumerate(has_activity):
-        for ci, oj in enumerate(has_activity):
-            cm_active[ri][ci] = cm[oi][oj]
-    for ri, oi in enumerate(has_activity):
-        cm_active[ri][ri] = tp_cat[ALL_CATS[oi]]
-
-    import numpy as np
-    cm_array = np.array(cm_active)
-
-    fig_cm = go.Figure(go.Heatmap(
-        z=cm_array,
-        x=active_labels,
-        y=active_labels,
-        colorscale=[[0, "#f8f9fa"], [0.5, "#74b9ff"], [1, "#0056b3"]],
-        text=cm_array,
-        texttemplate="%{text}",
-        textfont_size=14,
-        hovertemplate="Gercek: %{y}<br>Tahmin: %{x}<br>Sayi: %{z}<extra></extra>",
-        showscale=False,
-    ))
-    fig_cm.update_layout(
-        xaxis_title="Tahmin Edilen Kategori",
-        yaxis_title="Gercek Kategori",
-        height=max(350, n_active * 45 + 120),
-        yaxis=dict(autorange="reversed"),
-        margin=dict(t=10, b=10, l=10),
-    )
-    st.plotly_chart(fig_cm, use_container_width=True)
-
-    st.caption(
-        "Koselerde (diagonal) yuksek degerler iyidir — dogru tahminleri gosterir. "
-        "Kosegenin disindaki degerler **karisimlari** (yanlislari) gosterir."
-    )
-
-    st.divider()
-
-    # ── Test case details ────────────────────────────────────────
-    st.markdown("**Test Paketindeki Tum Sonuclar**")
-
-    for i, (text, expected, predicted) in enumerate(test_results, 1):
-        exp_set = set(expected)
-        pred_set = set(predicted)
-        match = exp_set == pred_set
-        partial = not match and (exp_set & pred_set)
-        if match:
-            icon = "✅"
-        elif partial:
-            icon = "⚠️"
+    detailed_rows = []
+    for idx, (text_item, expected, predicted) in enumerate(test_results, start=1):
+        expected_set = set(expected)
+        predicted_set = set(predicted)
+        if expected_set == predicted_set:
+            status = "Exact"
+        elif expected_set & predicted_set:
+            status = "Partial"
         else:
-            icon = "❌"
+            status = "Mismatch"
 
-        preview = text[:80] + "..." if len(text) > 80 else text
-        with st.expander(f"{icon} T{i:02d}: {preview}"):
-            st.markdown(f"**Metin:** {text}")
-            exp_display = ", ".join(tr_name(c) for c in expected) or "*(bos — sikayet degil)*"
-            pred_display = ", ".join(tr_name(c) for c in predicted) or "*(bos)*"
-            st.markdown(f"**Beklenen:** {exp_display}")
-            st.markdown(f"**Tahmin:** {pred_display}")
-            if match:
-                st.success("Tam esleme")
-            elif partial:
-                st.warning("Kismi esleme — bazi kategoriler kacirild veya fazladan eklendi")
-            else:
-                st.error("Eslesmedi")
+        detailed_rows.append(
+            {
+                "Test ID": f"T{idx:02d}",
+                "Status": status,
+                "Expected": ", ".join(category_name(cat) for cat in expected) or "(none)",
+                "Predicted": ", ".join(category_name(cat) for cat in predicted) or "(none)",
+                "Text Preview": text_item[:95] + ("..." if len(text_item) > 95 else ""),
+            }
+        )
 
+    st.markdown("**Full Test Suite Results**")
+    st.dataframe(pd.DataFrame(detailed_rows), use_container_width=True, hide_index=True)
 
-# ==================================================================
-# SAYFA: Bilgi Tabani
-# ==================================================================
-elif page == "Bilgi Tabani":
-    st.header("📚 Bilgi Tabani Gezgini")
-    st.markdown(
-        "Sistemin karar vermek icin kullandigi tum kavramlar, "
-        "terimler ve kurallar asagida listelenmistir."
+elif page == "Benchmark Comparison":
+    st.header("Benchmark Comparison")
+    st.caption(
+        "Comparison of the explainable rule-based baseline, OpenRouter LLM classifier, "
+        "and tuned hybrid pipeline on a 100-sample HRAST negative-review benchmark."
     )
 
-    kb_t0, kb_t1, kb_t2, kb_t3, kb_t4 = st.tabs([
-        "Sistemin Beyni: Nasil Dusunur?",
-        "Kategoriler & Kurallar",
-        "Nesne Kavramlari",
-        "Sorun Kavramlari",
-        "Akilli Dil Analizi",
-    ])
-
-    # ── TAB 0: Sistemin Beyni ────────────────────────────────────
-    with kb_t0:
-        st.subheader("Siniflandirma Motoru Nasil Calisir?")
-        st.markdown(
-            "Bu bolum, sistemin bir misafir yorumunu **bastan sona** nasil "
-            "isledigini, **kural degerlendirme** ve **guven puanlama** "
-            "mantigi dahil, adim adim aciklar."
+    benchmark_path = ROOT / "openrouter_benchmark_results.csv"
+    if not benchmark_path.exists():
+        st.warning(
+            "Benchmark results were not found. Run "
+            "`python benchmark_openrouter.py --sample-size 100 --model openai/gpt-4o-mini` first."
         )
+    else:
+        benchmark_df = pd.read_csv(benchmark_path)
+
+        st.subheader("Model Performance")
+        metric_rows = []
+        for model_name, column in [
+            ("Rule-based", "rule_labels"),
+            ("LLM", "llm_labels"),
+            ("Hybrid (threshold >= 0.8)", "hybrid_labels"),
+        ]:
+            metrics = benchmark_metrics(benchmark_df, column)
+            metric_rows.append(
+                {
+                    "Model": model_name,
+                    "Exact Match": f"{metrics['Exact Match'] * 100:.2f}%",
+                    "Precision": f"{metrics['Precision'] * 100:.2f}%",
+                    "Recall": f"{metrics['Recall'] * 100:.2f}%",
+                    "F1": f"{metrics['F1'] * 100:.2f}%",
+                    "Label Accuracy": f"{metrics['Label Accuracy'] * 100:.2f}%",
+                }
+            )
+
+        metrics_df = pd.DataFrame(metric_rows)
+        st.dataframe(metrics_df, use_container_width=True, hide_index=True)
+
+        chart_df = pd.DataFrame(
+            [
+                {"Model": row["Model"], "Metric": metric, "Value": float(row[metric].strip("%"))}
+                for row in metric_rows
+                for metric in ["Precision", "Recall", "F1", "Exact Match"]
+            ]
+        )
+        fig_benchmark = px.bar(
+            chart_df,
+            x="Model",
+            y="Value",
+            color="Metric",
+            barmode="group",
+            title="Rule-Based vs LLM vs Hybrid",
+        )
+        fig_benchmark.update_layout(yaxis_title="Score (%)", yaxis_range=[0, 100], height=420)
+        st.plotly_chart(fig_benchmark, use_container_width=True)
 
         st.divider()
-        st.markdown("### Adim 1: On Isleme")
-        st.markdown(
-            "Metin once temizlenir: **kucuk harfe** cevrilir, **noktalama** "
-            "kaldirilir, **bosluklar** normalize edilir. Amac: farkli yazim "
-            "bicimlerinin ayni terimi eslestirmesidir."
-        )
+        st.subheader("Hybrid Decision Logic")
         st.code(
-            '"The Bathroom was FILTHY!!!" → "the bathroom was filthy"',
+            "review\n"
+            "  -> rule-based classifier\n"
+            "      -> if rule confidence >= 0.8: accept rule prediction\n"
+            "      -> otherwise: use OpenRouter LLM prediction\n"
+            "  -> final hybrid label(s)",
             language=None,
         )
+        c1, c2, c3 = st.columns(3)
+        rule_accepted = (
+            (benchmark_df["rule_labels"] != "other")
+            & (benchmark_df["rule_confidence"] >= 0.8)
+        ).sum()
+        c1.metric("Benchmark Size", len(benchmark_df))
+        c2.metric("Rule Accepted", int(rule_accepted))
+        c3.metric("LLM Fallback Used", int(len(benchmark_df) - rule_accepted))
 
         st.divider()
-        st.markdown("### Adim 2: Kavram Tarama (Concept Scanning)")
-        st.markdown(
-            "Temizlenmis metin uzerinde iki tur terim aranir:\n\n"
-            "- **Nesne terimleri** — misafirin bahsettigi yer, esya veya hizmet  \n"
-            "  *Ornek:* `bathroom`, `staff`, `wifi`, `elevator`\n"
-            "- **Sorun terimleri** — olumsuz durum veya problem ifadesi  \n"
-            "  *Ornek:* `dirty`, `rude`, `broken`, `slow`\n\n"
-            "Her terim, ait oldugu **kavram kumesine** (concept set) kaydedilir. "
-            "Ornegin `bathroom` → `BATHROOM_OBJECTS`, `dirty` → `NEGATIVE_CLEANLINESS`."
-        )
-        st.info(
-            '**Ornek metin:** *"the bathroom was dirty and the staff was rude"*\n\n'
-            "| Bulunan terim | Tur | Kavram Kumesi |\n"
-            "|---|---|---|\n"
-            "| bathroom | Nesne | BATHROOM_OBJECTS |\n"
-            "| staff | Nesne | STAFF_OBJECTS |\n"
-            "| dirty | Sorun | NEGATIVE_CLEANLINESS |\n"
-            "| rude | Sorun | NEGATIVE_BEHAVIOR |"
+        st.subheader("HRAST Aspect Mapping")
+        mapping_rows = [
+            ("Clean", "housekeeping"),
+            ("Bathroom/Shower (toilet)", "housekeeping"),
+            ("Facilities/Amenities", "maintenance"),
+            ("Lift", "maintenance"),
+            ("Staff", "staff"),
+            ("Reception-checkin", "reservation"),
+            ("Noise", "noise"),
+            ("Restaurant (dinner), Breakfast, Bar", "food"),
+            ("Wi-Fi", "wifi"),
+            ("Value for money, Parking", "billing"),
+            ("Comfort, Room, Bed", "comfort"),
+        ]
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {"HRAST Aspect": source, "Project Category": category_name(target)}
+                    for source, target in mapping_rows
+                ]
+            ),
+            use_container_width=True,
+            hide_index=True,
         )
 
         st.divider()
-        st.markdown("### Adim 3: Olumsuzluk Kontrolu (Negation)")
-        st.markdown(
-            'Eger bir sorun teriminin **oncesinde** `not`, `never`, `dont` gibi '
-            "bir olumsuzluk sozcugu varsa, o terim **iptal edilir** ve "
-            "siniflandirmaya dahil edilmez. Boylece yanlis pozitifler onlenir."
+        st.subheader("Error Analysis")
+        error_mode = st.selectbox(
+            "Show cases where this model differs from the expected HRAST label",
+            ["Rule-based", "LLM", "Hybrid"],
         )
-
-        neg_window = kb["concepts"]["negation_window"]
-        st.markdown(
-            f"Sistem bir olumsuzluk sozcugu buldugunda, o sozcukten **sonraki "
-            f"{neg_window} kelimeyi** \"tehlikeli bolge\" olarak isaretler. "
-            f"Bu bolgeye dusen sorun terimleri iptal edilir."
-        )
-
-        col_neg1, col_neg2 = st.columns(2)
-        with col_neg1:
-            st.error(
-                '**Iptal edilir:**  \n'
-                '*"The room was **not** dirty"*  \n\n'
-                '```\n'
-                '"The  room  was  not  dirty"\n'
-                '  0     1     2    3     4\n'
-                '```\n'
-                '"not" → pozisyon 3  \n'
-                f'Tehlikeli bolge: pozisyon 4, 5, 6  \n'
-                '"dirty" → pozisyon 4 → bolgenin **ICINDE** → **IPTAL**'
+        pred_col = {
+            "Rule-based": "rule_labels",
+            "LLM": "llm_labels",
+            "Hybrid": "hybrid_labels",
+        }[error_mode]
+        errors = benchmark_df[
+            benchmark_df.apply(
+                lambda row: parse_label_set(row["expected_labels"]) != parse_label_set(row[pred_col]),
+                axis=1,
             )
-        with col_neg2:
-            st.success(
-                '**Iptal edilmez:**  \n'
-                '*"I was **not** happy but the room was dirty"*  \n\n'
-                '```\n'
-                '"I  was  not  happy  but  the  room  was  dirty"\n'
-                ' 0   1    2     3     4    5    6     7     8\n'
-                '```\n'
-                '"not" → pozisyon 2  \n'
-                f'Tehlikeli bolge: pozisyon 3, 4, 5  \n'
-                '"dirty" → pozisyon 8 → bolgenin **DISINDA** → **GECERLI**'
-            )
-
-        st.markdown(
-            f"**Neden {neg_window} kelime?** Ingilizce'de tipik olumsuzlama kaliplari "
-            f"genelde 1-3 kelime icinde tamamlanir: "
-            f'*"not dirty"* (1), *"not very clean"* (2), *"not at all dirty"* (3). '
-            f"Daha uzak mesafedeki sorun terimleri genellikle farkli bir baglamda "
-            f"kullanilir ve gercek sikayeti ifade eder."
-        )
+        ].copy()
+        st.caption(f"{len(errors)} mismatches out of {len(benchmark_df)} benchmark examples.")
+        display_cols = [
+            "review",
+            "expected_labels",
+            "rule_labels",
+            "rule_confidence",
+            "llm_labels",
+            "hybrid_labels",
+            "llm_rationale",
+        ]
+        st.dataframe(errors[display_cols].head(30), use_container_width=True, hide_index=True)
 
         st.divider()
-        st.markdown("### Adim 4: Kural Degerlendirme (IF-THEN Rules)")
+        st.subheader("Academic Interpretation")
         st.markdown(
-            "Bulunan nesne ve sorun terimleri, bilgi tabanindaki **kurallara** "
-            "karsi degerlendirilir. Her kural su formatta tanimlanir:"
-        )
-        st.code(
-            "IF  nesne ∈ {ROOM_OBJECTS, BATHROOM_OBJECTS}\n"
-            "AND sorun ∈ {NEGATIVE_CLEANLINESS}\n"
-            "THEN kategori = Temizlik / Kat Hizmetleri",
-            language=None,
-        )
-        st.markdown(
-            "Bir kuralin **calismasi** icin:\n\n"
-            "1. Metinde, kuralin **nesne kumelerinden en az birinde** tanimlanan "
-            "bir terim bulunmali\n"
-            "2. Metinde, kuralin **sorun kumelerinden en az birinde** tanimlanan "
-            "bir terim bulunmali\n"
-            "3. Bu terimlerin **ikisi de** olumsuzluk tarafindan iptal edilmemis olmali\n\n"
-            "Her iki kosul saglandiginda kural **calisiyor** ve ilgili "
-            "kategori aktif oluyor. **Birden fazla kural** ayni anda calisabilir "
-            "→ **coklu etiketli** siniflandirma."
+            "- The rule-based model is transparent and deterministic, but has lower semantic coverage.\n"
+            "- The LLM improves recall and F1 by handling flexible language better.\n"
+            "- The tuned hybrid model keeps high-confidence rule decisions and delegates uncertain cases to the LLM.\n"
+            "- This supports the final architecture: explainable rules as a first layer, LLM fallback as a semantic recovery layer."
         )
 
-        st.info(
-            '**Ornek:** *"the bathroom was dirty and the staff was rude"*\n\n'
-            "- **R01** calisti: `bathroom` ∈ BATHROOM_OBJECTS + `dirty` ∈ NEGATIVE_CLEANLINESS → **Temizlik**\n"
-            "- **R03** calisti: `staff` ∈ STAFF_OBJECTS + `rude` ∈ NEGATIVE_BEHAVIOR → **Personel Davranisi**\n\n"
-            "Sonuc: Yorum **2 kategoriye** birden atandi."
-        )
+elif page == "Knowledge Base":
+    st.header("Knowledge Base Explorer")
+    st.caption("Inspect categories, concept sets, and the exact rule definitions used by the classifier.")
 
-        st.divider()
-        st.markdown("### Adim 5: Guven Puani Hesaplama")
-        st.markdown(
-            "Her calisan kural icin bir **guven puani** hesaplanir. "
-            "Bu puan, siniflandirmanin ne kadar **emin** oldugunu gosterir."
-        )
-        st.markdown(
-            "Bu formul bu proje icin **ozel olarak tasarlanmistir**. "
-            "Standart bir kutuphane formulu degildir — mantigi sudur: "
-            "ne kadar cok terim eslesirse ve sikayet ne kadar sert bir dilde "
-            "yazilmissa, guven o kadar yuksek olur. Normalizasyon tavan degeri "
-            "(30) deneysel olarak belirlenmistir."
-        )
+    tab_categories, tab_objects, tab_issues, tab_language = st.tabs(
+        ["Categories and Rules", "Object Concepts", "Issue Concepts", "Language Controls"]
+    )
 
-        st.markdown("**Formul:**")
-        st.latex(
-            r"\text{Ham Puan} = (\text{Eslesen nesne sayisi} + \text{Eslesen sorun sayisi}) "
-            r"\times \text{Kural onceligi} + \text{Siddet belirteci sayisi} \times 2"
-        )
-        st.latex(
-            r"\text{Guven Puani} = \min\!\left(\frac{\text{Ham Puan}}{30},\; 1.0\right)"
-        )
-
-        st.markdown(
-            "**Kural onceligi (priority):** Her kural 1-10 arasi bir oncelik degerine "
-            "sahiptir. Belirgin, keskin kurallar (orn. oda + kirlilik) **10** oncelik alir."
-        )
-        st.markdown(
-            '**Siddet belirtecleri (amplifiers):** *"worst ever"*, *"never again"*, '
-            '*"nightmare"* gibi ifadeler metinde bulunursa ham puana **+2** eklenir '
-            "(her biri icin)."
-        )
-
-        st.markdown("**Guven seviyeleri:**")
-        lev1, lev2, lev3 = st.columns(3)
-        lev1.success("**HIGH** (Yuksek)  \nPuan >= 0.60")
-        lev2.warning("**MEDIUM** (Orta)  \nPuan 0.30 - 0.59")
-        lev3.error("**LOW** (Dusuk)  \nPuan < 0.30")
-
-        st.divider()
-        st.markdown("### Canli Hesaplama Ornegi")
-
-        ex_mild = '*"The room was dirty"*'
-        ex_severe = '*"The room was filthy and disgusting. Stains on the sheets, mold in the shower. Absolute nightmare."*'
-
-        ex1, ex2 = st.columns(2)
-        with ex1:
-            st.markdown(f"**Hafif sikayet:** {ex_mild}")
-            st.markdown(
-                "- Nesne: `room` (1 adet)\n"
-                "- Sorun: `dirty` (1 adet)\n"
-                "- Siddet belirteci: yok\n"
-                "- Ham puan: (1+1) × 10 + 0 = **20**\n"
-                "- Guven: 20/30 = **%66.7** → HIGH"
-            )
-        with ex2:
-            st.markdown(f"**Agir sikayet:** {ex_severe}")
-            st.markdown(
-                "- Nesne: `room`, `sheets`, `shower` (3 adet)\n"
-                "- Sorun: `filthy`, `disgusting`, `stains`, `mold` (4 adet)\n"
-                "- Siddet belirteci: `nightmare` (1 adet)\n"
-                "- Ham puan: (3+4) × 10 + 1×2 = **72**\n"
-                "- Guven: min(72/30, 1.0) = **%100** → HIGH"
-            )
-
-        st.divider()
-        st.markdown("### Adim 6: Sonuc Ciktisi")
-        st.markdown(
-            "Son adimda, en yuksek guven puanina sahip kategori **ana kategori** "
-            "olarak secilir. Tum calisan kurallar, eslesen terimler ve "
-            "aciklamalar da sonuca dahil edilir. Bu sayede **her karar "
-            "tamamen izlenebilir ve aciklanabilir** olur."
-        )
-
-    # ── TAB 1: Kategoriler & Kurallar ────────────────────────────
-    with kb_t1:
-        st.subheader("Sikayet Kategorileri")
-        for cid, cat in kb["categories"].items():
-            with st.expander(f"{tr_icon(cid)}  {tr_name(cid)}"):
-                st.write(cat["description"])
-                related = [r for r in kb["rules"] if r["category"] == cid]
-                if related:
-                    st.markdown("**Bu kategoriye ait kurallar:**")
-                    for r in related:
+    with tab_categories:
+        for category_id, category in kb["categories"].items():
+            with st.expander(f"{category_icon(category_id)} {category_name(category_id)}"):
+                st.write(category["description"])
+                related_rules = [rule for rule in kb["rules"] if rule["category"] == category_id]
+                if related_rules:
+                    for rule in related_rules:
                         st.markdown(
-                            f"- **{r['id']}** (oncelik {r['priority']}): "
-                            f"{r['description']}"
+                            f"- **{rule['id']}** (priority {rule['priority']}): {rule['description']}"
                         )
 
-    # ── TAB 2: Nesne Kavramlari ──────────────────────────────────
-    with kb_t2:
-        st.subheader("Nesne Kavram Kumeleri")
-        st.caption(
-            "Nesneler, misafirlerin bahsettigi fiziksel esya, mekan veya "
-            "hizmetlerdir. Tek basina sikayet gostermez — bir sorunla birlikte olmasi gerekir."
-        )
-        for name, terms in kb["concepts"]["objects"].items():
-            with st.expander(f"{name} ({len(terms)} terim)"):
+    with tab_objects:
+        for concept_name, terms in kb["concepts"]["objects"].items():
+            with st.expander(f"{concept_name} ({len(terms)} terms)"):
                 st.write(", ".join(sorted(terms)))
 
-    # ── TAB 3: Sorun Kavramlari ──────────────────────────────────
-    with kb_t3:
-        st.subheader("Sorun Kavram Kumeleri")
-        st.caption(
-            "Sorunlar, problem tanimlari ve olumsuz durumlardir. "
-            "Bir kurali tetiklemek icin bir nesneyle birlikte bulunmalidir."
-        )
-        for name, terms in kb["concepts"]["issues"].items():
-            with st.expander(f"{name} ({len(terms)} terim)"):
+    with tab_issues:
+        for concept_name, terms in kb["concepts"]["issues"].items():
+            with st.expander(f"{concept_name} ({len(terms)} terms)"):
                 st.write(", ".join(sorted(terms)))
 
-    # ── TAB 4: Akilli Dil Analizi ────────────────────────────────
-    with kb_t4:
-        st.markdown(
-            "Sistem sadece anahtar kelime aramaz — metni **anlamli sekilde** "
-            "yorumlamak icin iki ozel mekanizma kullanir:"
-        )
-
-        st.subheader("1. Siddet Belirtecleri (Amplifiers)")
-        st.markdown(
-            "Bunlar bir sikayetin **ciddiyetini arttiran** ifadelerdir. "
-            "Eger metinde bu ifadelerden biri geciyorsa, sistemin verdigi "
-            "**guven puani yukselir** — yani sikayet daha kesin olarak siniflandirilir."
-        )
-        st.info(
-            '**Ornek:** *"The room was dirty"* → normal sikayet.  \n'
-            '*"The room was dirty, **worst ever**, **never again**"* '
-            "→ siddet belirtecleri guven puanini arttirir (+2 puan / belirtec)."
-        )
-        amp_sorted = sorted(kb["concepts"]["amplifiers"])
-        cols_amp = st.columns(4)
-        per_col = len(amp_sorted) // 4 + 1
-        for i, col in enumerate(cols_amp):
-            chunk = amp_sorted[i * per_col:(i + 1) * per_col]
-            col.markdown("\n".join(f"- `{t}`" for t in chunk))
-
+    with tab_language:
+        st.markdown("**Amplifiers** increase confidence when severe language appears in text.")
+        st.write(", ".join(sorted(kb["concepts"]["amplifiers"])))
         st.divider()
+        st.markdown("**Negation cues** suppress false positives near issue terms.")
+        st.write(", ".join(sorted(kb["concepts"]["negation_cues"])))
+        negation_window = kb["concepts"]["negation_window"]
+        st.markdown(f"Negation window: `{negation_window}` token(s)")
 
-        st.subheader("2. Olumsuzluk Algilama (Negation Detection)")
+        st.markdown("### Why a 3-Token Negation Window?")
         st.markdown(
-            "Bu mekanizma **yanlis pozitifleri** onler. Bir misafir "
-            '*"The room was **not** dirty"* dediginde, sikayet **degildir**. '
-            "Sistem asagidaki olumsuzluk sozcuklerini tanir ve yakinindaki "
-            "sorun terimlerini **devre disi birakir**."
+            "In English hotel reviews, negation usually affects the adjective or issue phrase that "
+            "appears immediately after the negation cue. The classifier therefore suppresses issue "
+            f"terms that occur within the next **{negation_window} tokens** after cues such as "
+            "`not`, `never`, `no`, `didnt`, or `wasnt`."
         )
+
+        neg_col1, neg_col2 = st.columns(2)
+        with neg_col1:
+            st.success("**Suppressed complaint term**")
+            st.code(
+                "The room was not dirty\n"
+                "tokens: the | room | was | not | dirty\n"
+                "not -> dirty is within 1 token\n"
+                "dirty is ignored",
+                language=None,
+            )
+            st.code(
+                "The staff was not very rude\n"
+                "not -> very -> rude\n"
+                "rude is within 2 tokens\n"
+                "rude is ignored",
+                language=None,
+            )
+        with neg_col2:
+            st.warning("**Valid complaint remains active**")
+            st.code(
+                "I was not happy but the room was dirty\n"
+                "not -> happy -> but -> the\n"
+                "dirty appears outside the 3-token window\n"
+                "dirty remains active",
+                language=None,
+            )
+            st.code(
+                "The hotel was not cheap and the shower was broken\n"
+                "not modifies cheap, not broken\n"
+                "broken remains active",
+                language=None,
+            )
+
         st.info(
-            '**Ornek:** *"The staff was **not** rude at all"* → '
-            '"rude" kelimesi bulunur ama "not" olumsuzlugu yakalayip '
-            "**Personel Davranisi** kategorisini **tetiklemez**."
-        )
-
-        neg_sorted = sorted(kb["concepts"]["negation_cues"])
-        st.markdown("**Taninan olumsuzluk sozcukleri:**")
-        st.markdown("  ".join(f"`{t}`" for t in neg_sorted))
-
-        st.markdown("")
-        window = kb["concepts"]["negation_window"]
-        st.markdown(
-            f"**Tarama mesafesi:** Olumsuzluk sozcugu bulundugunda, "
-            f"**sonraki {window} kelime** icindeki sorun terimleri iptal edilir.  \n"
-            f'Yani *"not dirty room"* icinde "dirty" iptal olur, '
-            f'ama *"not happy but the room was dirty"* icinde "dirty" iptal **olmaz** '
-            f"cunku aralarinda {window}'ten fazla kelime vardir."
+            "This rule is intentionally conservative: it reduces false positives such as "
+            "`not dirty` or `not rude`, while still allowing later complaints in the same sentence."
         )
 
 
-# ==================================================================
-# SAYFA: Veri Seti Gezgini
-# ==================================================================
-elif page == "Veri Seti Gezgini":
-    st.header("📋 Veri Seti Gezgini")
+elif page == "Dataset Explorer":
+    st.header("Dataset Explorer")
     st.markdown(
-        "Siniflandirilmis sikayet veri setini inceleyin. "
-        "Kaynak: [Datafiniti Hotel Reviews — Kaggle]"
-        "(https://www.kaggle.com/datasets/datafiniti/hotel-reviews/data?select=7282_1.csv)"
+        "Explore the classified complaint dataset. "
+        "Source: [Datafiniti Hotel Reviews (Kaggle)](https://www.kaggle.com/datasets/datafiniti/hotel-reviews/data?select=7282_1.csv)"
     )
 
-    fc1, fc2 = st.columns(2)
-    with fc1:
-        cat_filter = st.multiselect(
-            "Kategoriye gore filtrele",
+    f1, f2, f3 = st.columns(3)
+    with f1:
+        category_filter = st.multiselect(
+            "Filter by final category",
             options=sorted(v2_df["final_category"].unique()),
-            format_func=tr_name,
+            format_func=category_name,
         )
-    with fc2:
+    with f2:
         label_filter = st.selectbox(
-            "Etiket sayisi",
-            ["Hepsi", "Tek (1)", "Coklu (2+)", "Siniflandirilamayan (0)"],
+            "Filter by label count",
+            ["All", "Single-label (1)", "Multi-label (2+)", "Unclassified (0)"],
         )
+    with f3:
+        search_query = st.text_input("Keyword search in complaint text")
 
     filtered = v2_df.copy()
-    if cat_filter:
-        filtered = filtered[filtered["final_category"].isin(cat_filter)]
-    if label_filter == "Tek (1)":
+    if category_filter:
+        filtered = filtered[filtered["final_category"].isin(category_filter)]
+    if label_filter == "Single-label (1)":
         filtered = filtered[filtered["num_categories"] == 1]
-    elif label_filter == "Coklu (2+)":
+    elif label_filter == "Multi-label (2+)":
         filtered = filtered[filtered["num_categories"] > 1]
-    elif label_filter == "Siniflandirilamayan (0)":
+    elif label_filter == "Unclassified (0)":
         filtered = filtered[filtered["num_categories"] == 0]
+    if search_query.strip():
+        filtered = filtered[
+            filtered["original_text"].astype(str).str.contains(search_query.strip(), case=False, na=False)
+        ]
 
-    st.caption(f"{len(v2_df)} sikayetten {len(filtered)} tanesi gosteriliyor")
+    st.caption(f"Showing {len(filtered)} of {len(v2_df)} complaints")
+    st.download_button(
+        "Download filtered dataset (CSV)",
+        data=filtered.to_csv(index=False),
+        file_name="filtered_complaints.csv",
+        mime="text/csv",
+        use_container_width=True,
+    )
 
-    for idx, (_, row) in enumerate(filtered.head(50).iterrows()):
+    for _, row in filtered.head(50).iterrows():
         full_text = str(row["original_text"])
-        preview = full_text[:100] + "..." if len(full_text) > 100 else full_text
-        cat_id = row["final_category"]
-        color = CATEGORY_COLORS.get(cat_id, "#6c757d")
+        preview = full_text[:110] + "..." if len(full_text) > 110 else full_text
+        category_id = row["final_category"]
 
-        badge = (
-            f"<span style='background:{color};color:white;"
-            f"padding:3px 10px;border-radius:12px;font-size:0.82em'>"
-            f"{tr_icon(cat_id)} {tr_name(cat_id)}</span>"
-        )
-
-        with st.expander(f"{preview}", expanded=False):
-            st.markdown(badge, unsafe_allow_html=True)
-            if row["num_categories"] > 1:
-                st.caption(f"Tum kategoriler: {row['predicted_categories']}")
-            st.markdown("---")
+        with st.expander(preview, expanded=False):
+            st.markdown(f"**Final category:** {category_icon(category_id)} {category_name(category_id)}")
+            if int(row["num_categories"]) > 1:
+                st.caption(f"All predicted categories: {row['predicted_categories']}")
+            parsed_scores = parse_scores(row.get("scores", "{}"))
+            if parsed_scores:
+                st.caption(f"Scores: {parsed_scores}")
             st.markdown(full_text)
-            if str(row.get("matched_rules", "")) not in ("", "nan"):
-                st.caption(f"Calisan kurallar: {row['matched_rules']}")

@@ -4,3 +4,7 @@ __pycache__/
 Datafiniti_Hotel_Reviews.csv
 Datafiniti_Hotel_Reviews_Jun19.csv
 7282_1.csv
+Hotel_Reviews.csv
+openrouter_benchmark_cache.jsonl
+openrouter_benchmark_results.csv
+.env
